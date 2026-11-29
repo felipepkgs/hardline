@@ -1,0 +1,108 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod files;
+mod platform;
+mod queue;
+
+use queue::{Queue, Settings, Snapshot};
+use std::{fs, io::Write, sync::Arc, time::Duration};
+use tauri::{Manager, State};
+
+type AppQueue<'a> = State<'a, Arc<Queue>>;
+
+#[tauri::command]
+async fn snapshot(q: AppQueue<'_>) -> Result<Snapshot, String> {
+    Ok(q.snapshot().await)
+}
+
+#[tauri::command]
+async fn add(q: AppQueue<'_>, source: String) -> Result<(), String> {
+    q.inner().add(source).await.map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+async fn drop_file(q: AppQueue<'_>, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Expected torrent metadata".into());
+    };
+    if bytes.len() > 64 * 1024 * 1024 {
+        return Err("Torrent metadata is too large".into());
+    }
+    let mut temp = tempfile::Builder::new()
+        .suffix(".torrent")
+        .tempfile()
+        .map_err(|e| e.to_string())?;
+    temp.write_all(bytes).map_err(|e| e.to_string())?;
+    q.inner()
+        .add(temp.path().to_string_lossy().into_owned())
+        .await
+        .map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command]
+async fn action(q: AppQueue<'_>, id: String, action: String) -> Result<(), String> {
+    q.inner()
+        .action(id, &action)
+        .await
+        .map_err(|e| format!("{e:#}"))
+}
+#[tauri::command]
+async fn save_settings(q: AppQueue<'_>, settings: Settings) -> Result<(), String> {
+    q.settings(settings).await.map_err(|e| format!("{e:#}"))
+}
+#[tauri::command]
+fn attribution() -> Result<(), String> {
+    tauri_plugin_opener::open_url("https://icons8.com", None::<&str>).map_err(|e| e.to_string())
+}
+
+fn main() {
+    tauri::Builder::default().plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![snapshot,add,drop_file,action,save_settings,attribution])
+        .setup(|app| {
+            platform::setup();
+            let data = app.path().app_data_dir()?;
+            fs::create_dir_all(&data)?;
+            let lock = fs::File::create(data.join("session.lock"))?;
+            lock.try_lock().map_err(|_| "Another Hardline session is already open")?;
+            app.manage(lock);
+            let folder = app.path().download_dir()?.join("Torrents");
+            let queue = tauri::async_runtime::block_on(async {
+                let opts = librqbit::SessionOptions {
+                    listen: Some(Default::default()),
+                    dht: Some(librqbit::DhtSessionConfig { persistence: None, ..Default::default() }),
+                    ..Default::default()
+                };
+                let session = librqbit::Session::new_with_opts(folder.clone(), opts).await?;
+                Queue::open(data, folder, session).await
+            })?;
+            app.manage(queue.clone());
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    tokio::select! {
+                        _ = queue.session.cancellation_token().cancelled() => break,
+                        _ = tokio::time::sleep(Duration::from_millis(400)) => {
+                            if let Err(e) = queue.tick().await { eprintln!("Queue update failed: {e}"); }
+                        }
+                    }
+                }
+            });
+            Ok(())
+        })
+        .on_window_event(|_window, _event| {
+            #[cfg(target_os="macos")]
+            if let tauri::WindowEvent::CloseRequested { api, .. } = _event {
+                api.prevent_close();
+                let _ = _window.hide();
+            }
+        })
+        .build(tauri::generate_context!()).expect("Cannot start Hardline")
+        .run(|app,event| match event {
+            #[cfg(target_os="macos")]
+            tauri::RunEvent::Reopen { .. } => if let Some(w) = app.get_webview_window("main") {
+                let _ = w.show(); let _ = w.set_focus();
+            },
+            tauri::RunEvent::Exit => {
+                if let Some(q) = app.try_state::<Arc<Queue>>() { tauri::async_runtime::block_on(q.session.stop()); }
+            }
+            _ => {}
+        });
+}

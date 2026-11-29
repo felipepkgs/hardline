@@ -1,0 +1,191 @@
+"use strict";
+const $ = selector => document.querySelector(selector);
+const invoke = (name, args) => window.__TAURI__.core.invoke(name, args);
+const panel = $("#panel");
+const content = $("#content");
+const rows = new Map();
+const icon = {Unknown:"document", Folder:"folder", Archive:"package", Video:"video_file", "Disc image":"dvd_logo", Game:"puzzle"};
+let current, refreshing = false, messageTimer, hintTimer, hintIndex = 0;
+const motion = matchMedia("(prefers-reduced-motion: reduce)");
+const hints = () => [
+  "Paste a magnet link with " + (current?.mac ? "⌘V." : "Ctrl+V."),
+  "Change seeding for one download in its actions menu.",
+  "Drop a .torrent file anywhere in this window.",
+  "Removing a torrent from the list keeps its files."
+];
+
+function errorMessage(err) {
+  const message = String(err);
+  if (panel.open) {
+    let p = content.querySelector('[role="alert"]');
+    if (!p) { p = document.createElement("p"); p.setAttribute("role","alert"); content.append(p); }
+    p.textContent = message;
+  } else {
+    $("#message").textContent = message;
+    $("#message").hidden = false;
+    clearTimeout(messageTimer);
+    messageTimer = setTimeout(() => $("#message").hidden = true, 8000);
+  }
+}
+async function run(fn) { try { await fn(); } catch (err) { errorMessage(err); } }
+function dialog(title) {
+  $("#panel-title").textContent = title;
+  content.replaceChildren();
+  $("#message").hidden = true;
+  if (!panel.open) panel.showModal();
+}
+function button(label, fn, parent = content) {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = label;
+  b.onclick = () => run(async () => { b.disabled = true; try { await fn(); } finally { b.disabled = false; } });
+  parent.append(b); return b;
+}
+function text(value) { const p = document.createElement("p"); p.textContent = value; content.append(p); return p; }
+function bytes(n) {
+  let i = 0;
+  while (n >= 1024 && i < 4) { n /= 1024; i++; }
+  return (i === 0 ? n : n.toFixed(1)) + " " + ["B","KiB","MiB","GiB","TiB"][i];
+}
+function render(s) {
+  current = s;
+  document.body.dataset.theme = s.settings.theme;
+  $("#folder").textContent = s.settings.folder;
+  $("#shortcut").textContent = "or paste a magnet with " + (s.mac ? "⌘V" : "Ctrl+V");
+  $("#hint span").textContent = hints()[hintIndex];
+  $("#count").textContent = s.items.length + (s.items.length === 1 ? " torrent" : " torrents");
+  $("#empty").hidden = s.items.length > 0;
+  $("#empty").textContent = "No torrents yet.";
+  const present = new Set(s.items.map(t => t.id));
+  for (const [id,row] of rows) if (!present.has(id)) { row.remove(); rows.delete(id); }
+  s.items.forEach((t,i) => {
+    let row = rows.get(t.id);
+    if (!row) {
+      row = $("#row").content.firstElementChild.cloneNode(true);
+      rows.set(t.id,row);
+      row.querySelector(".more").onclick = () => actions(t.id);
+      row.querySelector(".seed").onclick = () => run(async () => {
+        const item = current.items.find(x => x.id === t.id);
+        await invoke("action",{id:t.id,action:item.seed ? "unseed" : "seed"}); await refresh();
+      });
+      $("#rows").insertBefore(row,$("#rows").children[i] || null);
+    }
+    row.classList.toggle("done",t.done);
+    const img = row.querySelector("img");
+    const src = "icons/" + (icon[t.kind] || icon.Unknown) + ".svg";
+    if (img.getAttribute("src") !== src) img.src = src;
+    row.querySelector("strong").textContent = t.name;
+    const transfer = t.total ? bytes(t.bytes) + " / " + bytes(t.total) : "Size pending";
+    const speed = !t.done && !t.paused ? " · ↓ " + bytes(t.down * 1024 * 1024) + "/s" : "";
+    const upload = t.up > 0 || (t.done && t.seed) ? " · ↑ " + bytes(t.up * 1024 * 1024) + "/s" : "";
+    row.querySelector(".details").textContent = t.kind + " · " + transfer + speed + upload;
+    row.querySelector(".status").textContent = t.status;
+    const percent = t.done ? 100 : t.total ? Math.min(99,Math.floor(100 * t.bytes/t.total)) : 0;
+    row.querySelector(".track small").textContent = t.total ? percent + "%" : "—";
+    const bar = row.querySelector("progress");
+    if (t.total) bar.value = percent; else bar.removeAttribute("value");
+    const seed = row.querySelector(".seed");
+    seed.hidden = !t.done; seed.textContent = t.seed ? "Seed on" : "Seed off";
+    seed.setAttribute("aria-pressed", String(t.seed));
+    row.querySelector(".more").setAttribute("aria-label","Actions for " + t.name);
+  });
+}
+async function refresh() {
+  if (refreshing) return;
+  refreshing = true;
+  try { render(await invoke("snapshot")); } finally { refreshing = false; }
+}
+async function add(source) {
+  await invoke("add",{source});
+  if (panel.open) panel.close();
+  await refresh();
+}
+function addDialog() {
+  dialog("Add torrent");
+  const form = document.createElement("form");
+  form.innerHTML = '<label>Magnet link<input type="text" required placeholder="magnet:?xt=…" autocomplete="off"></label><button class="primary">Add magnet</button>';
+  content.append(form);
+  form.onsubmit = e => { e.preventDefault(); run(() => add(form.querySelector("input").value.trim())); };
+  button("Choose .torrent…",async () => {
+    const path = await window.__TAURI__.dialog.open({filters:[{name:"Torrent",extensions:["torrent"]}]});
+    if (path) await add(path);
+  });
+  form.querySelector("input").focus();
+}
+function actions(id) {
+  const t = current.items.find(x => x.id === id);
+  if (!t) return;
+  dialog(t.name); text(t.error || t.status);
+  async function act(action) { await invoke("action",{id,action}); panel.close(); await refresh(); }
+  if (!t.done && t.status !== "Removal pending") {
+    const resume = t.paused || t.error;
+    button(resume ? "Resume" : "Pause",() => act(resume ? "resume" : "pause"));
+  }
+  if (t.status !== "Removal pending") button(t.seed ? "Disable seeding after completion" : "Seed after completion",() => act(t.seed ? "unseed":"seed"));
+  button(current.mac ? "Reveal in Finder" : "Reveal in Explorer",() => act("reveal"));
+  content.append(document.createElement("hr"));
+  button("Remove from list",() => act("forget"));
+  button("Remove and delete files…",() => {
+    dialog("Delete downloaded files?");
+    text("Move files owned by “" + t.name + "” to " + (current.mac ? "Trash" : "the Recycle Bin") + " and remove it from the queue?");
+    button("Delete files",() => act("trash")).className = "danger"; $("#close").focus();
+  }).className = "danger";
+}
+function settings() {
+  if (!current) return;
+  const draft = {...current.settings};
+  dialog("Settings");
+  content.innerHTML = '<label>Theme<select><option value="directive">Directive</option><option value="finch">Finch</option><option value="construct">Construct</option></select></label><p>Download folder</p><p id="chosen"></p>';
+  const select = content.querySelector("select"); select.value = draft.theme;
+  $("#chosen").textContent = draft.folder;
+  button("Choose folder…",async () => {
+    const path = await window.__TAURI__.dialog.open({directory:true});
+    if (path) { draft.folder = path; $("#chosen").textContent = path; }
+  });
+  for (const [key,label] of [["seed","Seed new torrents after completion"],["notify","Notify when downloads finish"]]) {
+    const el = document.createElement("label"), input = document.createElement("input");
+    input.type = "checkbox"; input.checked = draft[key]; input.onchange = () => draft[key] = input.checked;
+    el.append(input," " + label); content.append(el);
+  }
+  button("Save",async () => {
+    draft.theme = select.value; await invoke("save_settings",{settings:draft}); panel.close(); await refresh();
+  }).className = "primary";
+}
+function scheduleHint() {
+  clearTimeout(hintTimer);
+  if (!document.hidden && !motion.matches && !$("#hint").matches(":hover,:focus")) hintTimer = setTimeout(nextHint,15000);
+}
+function nextHint() {
+  hintIndex = (hintIndex + 1) % hints().length; $("#hint span").textContent = hints()[hintIndex]; scheduleHint();
+}
+$("#hint").onclick = nextHint;
+for (const name of ["mouseenter","mouseleave","focus","blur"]) $("#hint").addEventListener(name,() => queueMicrotask(scheduleHint));
+motion.addEventListener("change",scheduleHint);
+document.addEventListener("visibilitychange",() => { scheduleHint(); if (!document.hidden) run(refresh); });
+$("#add").onclick = $("#drop").onclick = addDialog; $("#settings").onclick = settings;
+$("#close").onclick = () => panel.close();
+$("#about").onclick = () => {
+  dialog("About Hardline"); text("Hardline 0.1.0 · BitTorrent desktop client");
+  const a = document.createElement("a"); a.href = "https://icons8.com"; a.textContent = "Offline icons by Icons8";
+  a.onclick = e => { e.preventDefault(); run(() => invoke("attribution")); }; content.append(a);
+};
+document.addEventListener("paste", e => {
+  const value = e.clipboardData.getData("text").trim();
+  if (!panel.open && value.startsWith("magnet:?")) { e.preventDefault(); run(() => add(value)); }
+});
+document.ondragover = e => { e.preventDefault(); document.body.classList.add("drag"); };
+document.ondragleave = e => { if (!e.relatedTarget) document.body.classList.remove("drag"); };
+document.ondrop = e => {
+  e.preventDefault(); document.body.classList.remove("drag");
+  const files = Array.from(e.dataTransfer.files);
+  const link = (e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain")).trim();
+  run(async () => {
+    if (!files.length) { if (!link.startsWith("magnet:?")) throw Error("Drop a .torrent file or magnet link."); return add(link); }
+    for (const f of files) {
+      if (!f.name.toLowerCase().endsWith(".torrent") || f.size > 64*1024*1024) throw Error("Choose a .torrent file under 64 MiB.");
+      await invoke("drop_file",await f.arrayBuffer());
+    }
+    await refresh();
+  });
+};
+run(refresh); scheduleHint();
+setInterval(() => { if (!document.hidden) run(refresh); },1000);

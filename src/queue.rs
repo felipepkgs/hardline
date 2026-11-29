@@ -1,0 +1,562 @@
+use crate::{
+    files::{self, OwnedFile},
+    platform,
+};
+use anyhow::{Context, Result, ensure};
+use librqbit::{
+    AddTorrent, AddTorrentOptions, AddTorrentResponse, Magnet, ManagedTorrent, Session,
+    TorrentStatsState,
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashMap,
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+use tokio::sync::Mutex;
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    Directive,
+    Finch,
+    Construct,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Settings {
+    pub folder: PathBuf,
+    pub theme: Theme,
+    pub seed: bool,
+    pub notify: bool,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Entry {
+    id: String,
+    magnet: Option<String>,
+    name: String,
+    root: PathBuf,
+    output: Option<PathBuf>,
+    files: Vec<OwnedFile>,
+    kind: String,
+    seed: bool,
+    paused: bool,
+    completed: bool,
+    removing: bool,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Store {
+    version: u8,
+    settings: Settings,
+    items: Vec<Entry>,
+}
+
+struct State {
+    store: Store,
+    handles: HashMap<String, Arc<ManagedTorrent>>,
+    tasks: HashMap<String, tokio::task::JoinHandle<()>>,
+    errors: HashMap<String, String>,
+}
+
+pub struct Queue {
+    pub session: Arc<Session>,
+    data: PathBuf,
+    state: Mutex<State>,
+}
+
+fn atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    let mut tmp =
+        tempfile::NamedTempFile::new_in(path.parent().context("Missing parent directory")?)?;
+    tmp.write_all(bytes)?;
+    tmp.as_file().sync_all()?;
+    tmp.persist(path)?;
+    Ok(())
+}
+
+#[derive(Serialize)]
+pub struct Row {
+    id: String,
+    name: String,
+    kind: String,
+    status: String,
+    seed: bool,
+    paused: bool,
+    done: bool,
+    bytes: u64,
+    total: u64,
+    down: f64,
+    up: f64,
+    error: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct Snapshot {
+    settings: Settings,
+    items: Vec<Row>,
+    mac: bool,
+}
+
+impl Queue {
+    pub async fn open(data: PathBuf, folder: PathBuf, session: Arc<Session>) -> Result<Arc<Self>> {
+        fs::create_dir_all(&data)?;
+        let store: Store = match fs::read(data.join("queue.json")) {
+            Ok(bytes) => serde_json::from_slice(&bytes).context("Cannot read the saved queue")?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Store {
+                version: 1,
+                settings: Settings {
+                    folder,
+                    theme: Theme::Directive,
+                    seed: false,
+                    notify: true,
+                },
+                items: vec![],
+            },
+            Err(e) => return Err(e.into()),
+        };
+        ensure!(store.version == 1, "Unsupported queue version");
+        let ids = store
+            .items
+            .iter()
+            .filter(|e| !e.removing)
+            .map(|e| e.id.clone())
+            .collect::<Vec<_>>();
+        let q = Arc::new(Self {
+            session,
+            data,
+            state: Mutex::new(State {
+                store,
+                handles: HashMap::new(),
+                tasks: HashMap::new(),
+                errors: HashMap::new(),
+            }),
+        });
+        for id in ids {
+            q.start(id).await;
+        }
+        Ok(q)
+    }
+
+    fn save(&self, store: &Store) -> Result<()> {
+        atomic(&self.data.join("queue.json"), &serde_json::to_vec(store)?)
+    }
+    fn metadata(&self, id: &str) -> PathBuf {
+        self.data.join(format!("{id}.torrent"))
+    }
+
+    pub async fn settings(&self, mut settings: Settings) -> Result<()> {
+        let mut s = self.state.lock().await;
+        if settings.folder != s.store.settings.folder {
+            ensure!(
+                settings.folder.is_absolute() && settings.folder.is_dir(),
+                "Choose an existing folder"
+            );
+            settings.folder = settings.folder.canonicalize()?;
+        }
+        let mut next = s.store.clone();
+        next.settings = settings;
+        self.save(&next)?;
+        if !s.store.settings.notify && next.settings.notify {
+            platform::request();
+        }
+        s.store = next;
+        Ok(())
+    }
+
+    pub async fn add(self: &Arc<Self>, source: String) -> Result<()> {
+        let (id, name, bytes, magnet) = if source.starts_with("magnet:?") {
+            let m = Magnet::parse(&source)?;
+            let id = m
+                .as_id20()
+                .context("This engine requires a v1 info hash")?
+                .as_string();
+            (
+                id,
+                m.name.unwrap_or_else(|| "Resolving magnet".into()),
+                None,
+                Some(source),
+            )
+        } else {
+            let path = Path::new(&source);
+            ensure!(
+                path.is_absolute()
+                    && path
+                        .extension()
+                        .is_some_and(|e| e.eq_ignore_ascii_case("torrent")),
+                "Choose a .torrent file or paste a magnet link"
+            );
+            let meta = fs::metadata(path)?;
+            ensure!(
+                meta.is_file() && meta.len() <= 64 * 1024 * 1024,
+                "Invalid or oversized .torrent file"
+            );
+            let bytes = fs::read(path)?;
+            let torrent = librqbit::torrent_from_bytes(&bytes)?;
+            (
+                torrent.info_hash.as_string(),
+                path.file_stem()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned(),
+                Some(bytes),
+                None,
+            )
+        };
+        let mut s = self.state.lock().await;
+        ensure!(
+            !s.store.items.iter().any(|e| e.id == id),
+            "Already in the queue"
+        );
+        let mut next = s.store.clone();
+        fs::create_dir_all(&next.settings.folder)?;
+        let root = next.settings.folder.canonicalize()?;
+        if let Some(bytes) = bytes {
+            atomic(&self.metadata(&id), &bytes)?;
+        }
+        next.items.insert(
+            0,
+            Entry {
+                id: id.clone(),
+                name,
+                root,
+                output: None,
+                files: vec![],
+                magnet,
+                seed: next.settings.seed,
+                paused: false,
+                completed: false,
+                removing: false,
+                kind: "Unknown".into(),
+            },
+        );
+        self.save(&next)?;
+        s.store = next;
+        let notify = s.store.settings.notify;
+        drop(s);
+        if notify {
+            platform::request();
+        }
+        self.start(id).await;
+        Ok(())
+    }
+
+    async fn start(self: &Arc<Self>, id: String) {
+        let mut s = self.state.lock().await;
+        if s.tasks.contains_key(&id) || s.handles.contains_key(&id) {
+            return;
+        }
+        let q = self.clone();
+        let key = id.clone();
+        let task = tokio::spawn(async move {
+            let result = q.attach(&key).await;
+            let mut s = q.state.lock().await;
+            if let Err(e) = result {
+                s.errors.insert(key.clone(), format!("{e:#}"));
+            }
+            s.tasks.remove(&key);
+        });
+        s.tasks.insert(id, task);
+    }
+
+    async fn attach(&self, id: &str) -> Result<()> {
+        let entry = self
+            .state
+            .lock()
+            .await
+            .store
+            .items
+            .iter()
+            .find(|e| e.id == id)
+            .cloned()
+            .context("Removed")?;
+        if entry.removing {
+            return Ok(());
+        }
+        let cached = self.metadata(id);
+        let source = if cached.try_exists()? {
+            AddTorrent::from_bytes(fs::read(&cached)?)
+        } else {
+            if entry.paused {
+                return Ok(());
+            }
+            AddTorrent::from_url(entry.magnet.context("Missing torrent source")?)
+        };
+        let AddTorrentResponse::ListOnly(list) = self
+            .session
+            .add_torrent(
+                source,
+                Some(AddTorrentOptions {
+                    list_only: true,
+                    ..Default::default()
+                }),
+            )
+            .await?
+        else {
+            anyhow::bail!("Unexpected metadata response")
+        };
+        ensure!(
+            list.info_hash.as_string() == id,
+            "Metadata identity changed"
+        );
+        let name = list
+            .info
+            .name()
+            .map(|n| n.into_owned())
+            .unwrap_or_else(|| id.to_owned());
+        let mut base = PathBuf::new();
+        if list.info.info().files.is_some() {
+            base.push(files::resolve_component(&name)?);
+        }
+        let mut paths = vec![];
+        for f in list.info.iter_file_details() {
+            if f.attrs().padding {
+                continue;
+            }
+            ensure!(
+                !f.attrs().symlink && f.symlink_path.is_none(),
+                "Symlink payloads are unsupported"
+            );
+            let mut path = base.clone();
+            for part in f.filename.iter_components() {
+                path.push(files::resolve_component(&part)?);
+            }
+            files::safe_relative(&path)?;
+            paths.push(path);
+        }
+        ensure!(!paths.is_empty(), "Torrent has no downloadable files");
+        let mut s = self.state.lock().await;
+        let index = s
+            .store
+            .items
+            .iter()
+            .position(|e| e.id == id)
+            .context("Removed")?;
+        let mut next = s.store.clone();
+        let e = &mut next.items[index];
+        e.name = name;
+        e.kind = files::kind(&paths).into();
+        e.output = Some(if base.as_os_str().is_empty() {
+            paths[0].clone()
+        } else {
+            base.clone()
+        });
+        let preparation = (|| -> Result<()> {
+            for path in paths {
+                if let Some(file) = e.files.iter().find(|f| f.path == path) {
+                    file.verify(&e.root)?;
+                } else {
+                    e.files.push(OwnedFile::reserve(&e.root, path)?);
+                }
+            }
+            Ok(())
+        })();
+        self.save(&next)?;
+        s.store = next;
+        preparation?;
+        if !cached.exists() {
+            atomic(&cached, &list.torrent_bytes)?;
+        }
+        let dest = entry.root.join(base);
+        let opts = AddTorrentOptions {
+            paused: true,
+            overwrite: true,
+            output_folder: Some(
+                dest.to_str()
+                    .context("Invalid destination encoding")?
+                    .into(),
+            ),
+            initial_peers: Some(list.seen_peers),
+            ..Default::default()
+        };
+        let handle = self
+            .session
+            .add_torrent(AddTorrent::from_bytes(list.torrent_bytes), Some(opts))
+            .await?
+            .into_handle()
+            .context("Missing transfer handle")?;
+        s.handles.insert(id.to_owned(), handle);
+        Ok(())
+    }
+
+    pub async fn tick(&self) -> Result<()> {
+        let mut s = self.state.lock().await;
+        let handles = s.handles.clone();
+        for (id, h) in handles {
+            let Some(index) = s.store.items.iter().position(|e| e.id == id) else {
+                continue;
+            };
+            let e = &s.store.items[index];
+            let stats = h.stats();
+            if !matches!(
+                stats.state,
+                TorrentStatsState::Paused | TorrentStatsState::Live
+            ) {
+                continue;
+            }
+            let should_pause = if stats.finished { !e.seed } else { e.paused };
+            let transition = if should_pause && !h.is_paused() {
+                self.session.pause(&h).await
+            } else if !should_pause && h.is_paused() {
+                self.session.unpause(&h).await
+            } else {
+                Ok(())
+            };
+            if let Err(err) = transition {
+                s.errors.insert(id.clone(), err.to_string());
+                continue;
+            }
+            if stats.finished && !e.completed {
+                let mut next = s.store.clone();
+                next.items[index].completed = true;
+                self.save(&next)?;
+                s.store = next;
+                let e = &s.store.items[index];
+                if s.store.settings.notify
+                    && let Some(path) = &e.output
+                {
+                    platform::notify(e.name.clone(), e.root.join(path));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub async fn snapshot(&self) -> Snapshot {
+        let s = self.state.lock().await;
+        let items = s
+            .store
+            .items
+            .iter()
+            .map(|e| {
+                let stats = s.handles.get(&e.id).map(|h| h.stats());
+                let error = s
+                    .errors
+                    .get(&e.id)
+                    .cloned()
+                    .or_else(|| stats.as_ref()?.error.clone());
+                let done = stats.as_ref().is_some_and(|v| {
+                    v.finished
+                        && matches!(v.state, TorrentStatsState::Paused | TorrentStatsState::Live)
+                });
+                let status = if e.removing {
+                    "Removal pending"
+                } else if error.is_some() {
+                    "Needs attention"
+                } else if done {
+                    "✓ Complete"
+                } else if e.paused {
+                    "Paused"
+                } else if stats
+                    .as_ref()
+                    .is_some_and(|v| matches!(v.state, TorrentStatsState::Initializing { .. }))
+                {
+                    "Checking files"
+                } else if stats.is_none() {
+                    "Finding metadata"
+                } else {
+                    "Downloading"
+                };
+                let live = stats.as_ref().and_then(|v| v.live.as_ref());
+                Row {
+                    id: e.id.clone(),
+                    name: e.name.clone(),
+                    kind: e.kind.clone(),
+                    status: status.into(),
+                    seed: e.seed,
+                    paused: e.paused,
+                    done,
+                    bytes: stats.as_ref().map_or(0, |v| v.progress_bytes),
+                    total: stats.as_ref().map_or(0, |v| v.total_bytes),
+                    down: live.map_or(0., |v| v.download_speed.mbps),
+                    up: live.map_or(0., |v| v.upload_speed.mbps),
+                    error,
+                }
+            })
+            .collect();
+        Snapshot {
+            settings: s.store.settings.clone(),
+            items,
+            mac: cfg!(target_os = "macos"),
+        }
+    }
+
+    pub async fn action(self: &Arc<Self>, id: String, action: &str) -> Result<()> {
+        let mut s = self.state.lock().await;
+        let i = s
+            .store
+            .items
+            .iter()
+            .position(|e| e.id == id)
+            .context("Torrent is no longer in the queue")?;
+        let mut next = s.store.clone();
+        let e = &mut next.items[i];
+        match action {
+            "reveal" => {
+                return platform::reveal(
+                    &e.root
+                        .join(e.output.as_ref().context("Still finding metadata")?),
+                );
+            }
+            "forget" | "trash" => {
+                e.removing = true;
+                self.save(&next)?;
+                s.store = next.clone();
+                if let Some(task) = s.tasks.remove(&id) {
+                    task.abort();
+                }
+                if let Some(h) = s.handles.get(&id) {
+                    self.session.delete(h.id().into(), false).await?;
+                }
+                s.handles.remove(&id);
+                if action == "trash" {
+                    let entry = &next.items[i];
+                    for file in &entry.files {
+                        if !entry.root.join(&file.path).try_exists()? {
+                            continue;
+                        }
+                        let path = file.verify(&entry.root)?;
+                        ensure!(
+                            !next.items.iter().any(|other| other.id != id
+                                && other.files.iter().any(|f| other.root.join(&f.path) == path)),
+                            "File belongs to another torrent"
+                        );
+                        platform::trash(&path)?;
+                    }
+                }
+                next.items.remove(i);
+                self.save(&next)?;
+                s.store = next;
+                s.errors.remove(&id);
+                if self.metadata(&id).exists() {
+                    fs::remove_file(self.metadata(&id))?;
+                }
+                return Ok(());
+            }
+            _ if e.removing => anyhow::bail!("Finish removal or remove the torrent from the list"),
+            "seed" => e.seed = true,
+            "unseed" => e.seed = false,
+            "pause" => e.paused = true,
+            "resume" => e.paused = false,
+            _ => anyhow::bail!("Unknown torrent action"),
+        }
+        self.save(&next)?;
+        s.store = next;
+        if action == "pause"
+            && let Some(task) = s.tasks.remove(&id)
+        {
+            task.abort();
+        }
+        let retry = action == "resume" && !s.handles.contains_key(&id);
+        if retry {
+            s.errors.remove(&id);
+        }
+        drop(s);
+        if retry {
+            self.start(id).await;
+        }
+        self.tick().await
+    }
+}
