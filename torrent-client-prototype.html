@@ -1,0 +1,88 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Torrent client · interface study</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eee;color:#141414;font:15px Helvetica Neue,Arial,sans-serif;min-height:100vh}main,header,footer{width:min(1100px,92vw);margin:auto}header,footer,nav,.actions,.row,.stats{display:flex;align-items:center;gap:12px}header{padding:24px 0;border-bottom:1px solid;justify-content:space-between}nav{gap:0;border:1px solid}button,input,select{font:inherit}button{color:inherit;background:transparent;border:1px solid currentColor;padding:8px 12px;cursor:pointer}button:hover,button:focus-visible{outline:2px solid currentColor;outline-offset:2px}nav button{border:0;font:12px monospace}nav [aria-pressed=true]{background:var(--ink);color:var(--paper)}body{--ink:#191919;--paper:#f4f3ef;background:var(--paper);color:var(--ink)}.meta,footer,.stats,small{font:11px/1.6 monospace;letter-spacing:.07em}.stage{min-height:280px;display:grid;place-content:center;text-align:center}.stage h1{font-size:clamp(30px,4.7vw,62px);font-weight:450;text-transform:uppercase;letter-spacing:-.035em;margin:0;border-bottom:3px solid}.cursor{margin:9px auto;width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;border-top:14px solid #df252b}.samaritan .actions{justify-content:center;margin-top:22px}.section{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid;padding:12px 0}.section h2{font:600 13px monospace;letter-spacing:.13em;margin:0}.row{position:relative;padding:18px 0;border-bottom:1px solid #8886}.payload{width:26px;height:26px;object-fit:contain}.name{flex:1;min-width:0;overflow-wrap:anywhere}.name strong{display:block}.track{width:min(22vw,230px)}progress{width:100%;height:5px;display:block;accent-color:var(--ink)}.row button{font:12px monospace}.stats{gap:22px}.actions{flex-wrap:wrap}footer{justify-content:space-between;padding:22px 0;flex-wrap:wrap}dialog{width:min(420px,92vw);background:var(--paper);color:var(--ink);border:1px solid;padding:26px}dialog::backdrop{background:#0008}dialog input:not([type=checkbox]){width:100%;padding:10px;margin:8px 0}dialog label{display:block;margin:14px 0}dialog button{margin:5px 2px}a{color:inherit}.machine{--paper:#0c1217;--ink:#dae2e2;background:radial-gradient(ellipse at top left,#253038,transparent 65%),var(--paper)}.machine main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr);gap:24px;margin-top:30px}.machine .stage{position:relative;place-content:stretch;min-height:430px;background:repeating-linear-gradient(0deg,#ffffff04 0 1px,transparent 1px 4px),#101a20;border:1px solid #4a595f;text-align:left;overflow:hidden}.machine .row{display:grid;grid-template-columns:25px 1fr auto;gap:8px}.machine .track{grid-column:2;width:100%}.machine .row .more{grid-column:3;grid-row:1}.machine .stage .meta{padding:14px;color:#c0cbcf}.machine .actions{margin-top:18px}.map{position:relative;min-height:330px;background-image:radial-gradient(#7c8e9644 .7px,transparent 1px);background-size:13px 13px}.map svg{width:100%;height:100%;position:absolute;inset:0}.node{position:absolute;transform:translate(-50%,-50%);max-width:38%;font:11px monospace;text-align:left;color:#f8ce44;background:#0c1318dd;border:1px solid;padding:7px}.node small{display:block;color:#dce5e7;letter-spacing:0}.machine .payload,.matrix .payload{filter:invert(1)}.matrix{--paper:#020906;--ink:#8ee5a4;font:14px Menlo,monospace;background:repeating-linear-gradient(0deg,#0002 0 1px,transparent 1px 4px),#020906}.matrix .stage{min-height:180px;display:block;text-align:left;padding:38px 0 20px}.matrix .stage h1{border:0;font:clamp(20px,4vw,42px) Menlo,monospace;text-transform:none}.matrix main{border-left:1px solid #355a40;padding-left:20px}.matrix .row{padding-block:11px}.matrix .row:before{content:'>';color:#5a9866}.matrix .actions{margin:16px 0}.matrix progress{height:9px}.matrix .section{border-bottom:1px dashed}.toast{position:fixed;bottom:22px;right:22px;padding:16px;background:var(--ink);color:var(--paper);max-width:90vw;z-index:5}.drag{outline:3px dashed currentColor;outline-offset:-6px}.danger{color:#c83434}@media(max-width:760px){header{flex-wrap:wrap}.machine main{display:block}.machine .stage{min-height:240px}.map{min-height:230px}.row{flex-wrap:wrap}.track{width:84px}.stats{gap:8px}.stage{min-height:220px}header .meta{display:none}.row button{padding:6px}}
+
+body main,.machine main,.matrix main{display:block;width:min(900px,92vw);margin:36px auto 0;padding:0;border:0}
+header,footer{width:min(900px,92vw)}.section{border:0;padding:0}.section h1{font-size:24px;font-weight:500;margin:0}.samaritan .section button{background:#171717;color:white}.dropzone{width:100%;margin:20px 0 28px;padding:28px 14px;border:1px dashed currentColor;background:transparent;text-align:center}.dropzone strong,.dropzone small{display:block}.dropzone small{margin-top:5px;opacity:.7}.dropzone strong{font-size:15px;font-weight:500}.drag .dropzone{background:color-mix(in srgb,currentColor 12%,transparent);outline:2px solid}.queuehead{display:flex;justify-content:space-between;padding:0 0 10px;border-bottom:1px solid;font-size:13px}.machine .row{display:flex;padding:16px 0}.machine .track{width:min(22vw,230px)}.machine .row button,.machine .section button{border:1px solid #b6a152;color:#efd278;font:12px monospace}.machine .payload,.matrix .payload{filter:none}.payload{flex:none}.machine .dropzone{border-color:#ae9759}.matrix .section{border:0}.matrix .row:before{display:none}.row .track{flex-shrink:1}.matrix .dropzone{border-color:#588a61}
+@media(max-width:600px){.machine .track,.track{width:65px}.row,.machine .row{gap:6px}.row .name{min-width:110px}.section button{font-size:13px}}
+
+.samaritan{font-family:"FF Magda Clean Mono","Magda Clean Mono","Andale Mono",Menlo,monospace;--done:#275d46}
+.machine{font-family:Futura,"Avenir Next",sans-serif;--done:#e9c761}
+.matrix{--done:#9bebad}
+.samaritan nav button,.samaritan small,.samaritan .row button{font-family:inherit}
+.machine nav button,.machine .row button,.machine .queuehead,.machine .section button{font-family:inherit;letter-spacing:.055em}
+.machine .name strong{font-weight:500;letter-spacing:.025em}
+.row,.machine .row{display:grid;grid-template-columns:26px minmax(0,1fr) minmax(88px,23%) 82px 40px;gap:14px;padding:16px 10px}
+.row .track,.machine .row .track{width:100%;grid-column:3;grid-row:1}
+.row .seedslot{grid-column:4;justify-self:center}
+.row .more,.machine .row .more{grid-column:5;grid-row:1;padding:5px}
+.row.complete{background:color-mix(in srgb,var(--done) 7%,transparent);box-shadow:inset 2px 0 var(--done)}
+.finished{color:var(--done);font-weight:bold;white-space:nowrap}
+.complete progress{accent-color:var(--done)}
+@media(max-width:620px){.row,.machine .row{grid-template-columns:20px minmax(0,1fr) 72px 32px;gap:7px}.row .name{min-width:0}.row .track,.machine .row .track{grid-column:2;grid-row:2}.row .seedslot{grid-column:3;grid-row:1}.row .more,.machine .row .more{grid-column:4}.row .payload{width:20px}}
+
+.matrix .row.complete { box-shadow: none; padding-block: 18px; }
+.samaritan .row .payload { color: #be2735; }
+
+.matrix .queuehead,
+.matrix .row { padding-inline-start: clamp(16px, 2.5vw, 24px); }
+</style>
+<body><header><nav aria-label="Interface"><button data-view="samaritan">Directive</button><button data-view="machine">Finch</button><button data-view="matrix">Construct</button></nav><div><button id="settings">Settings</button> <button id="about">About</button></div></header><main id="screen"></main><footer><span id="destination"></span></footer><dialog id="panel"></dialog><input id="file" type="file" accept=".torrent" hidden><div hidden role="status" class="toast" id="notice"></div>
+<script>
+const $=s=>document.querySelector(s), panel=$('#panel');
+let view='samaritan',folder='~/Downloads/Torrents',seed=false,notify=true,timer;
+let items=[
+ {name:'Sintel · 4K master',kind:'Video',pct:68,size:'3.1 GB',id:1},
+ {name:'0 A.D. · release bundle',kind:'Game',pct:100,size:'1.4 GB',id:2},
+ {name:'Open textures.zip',kind:'Archive',pct:100,size:'820 MB',id:3},
+ {name:'Field recordings',kind:'Folder',pct:31,size:'460 MB',id:4,paused:true}
+];
+const icons={
+ Video:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>',
+ Game:'<path d="M7 7h10q3 0 4 7t-4 4l-2-2H9l-2 2q-5 3-4-4t4-7zM7 10v5m-2-2.5h4m6-1h1m2 2h1"/>',
+ Archive:'<path d="M5 3h10l4 4v14H5zM10 3v2h2v2h-2v2h2v2h-2v2"/><rect x="9" y="14" width="4" height="4"/>',
+ Folder:'<path d="M2 7V5h7l2 2h11v13H2z"/>',
+ Unknown:'<path d="M5 2h9l5 5v15H5zM14 2v6h5"/>'
+};
+function fileIcon(kind){return '<svg class="payload" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">'+icons[kind]+'</svg>'}
+const esc=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const state=t=>t.pct===100?(t.seed?'Seeding':'Complete'):t.paused?'Paused':t.pending?'Finding metadata':'Downloading';
+function toast(msg){clearTimeout(timer);$('#notice').textContent=msg;$('#notice').hidden=false;timer=setTimeout(()=>$('#notice').hidden=true,4300)}
+function modal(content){panel.innerHTML=content+'<p><button onclick="panel.close()">Close</button></p>';if(!panel.open)panel.showModal()}
+function row(t) {
+ const complete = t.pct === 100;
+ const status = complete ? '<span class="finished">✓ Complete</span>' : esc(state(t));
+ const seedControl = complete ? '<button aria-pressed="'+Boolean(t.seed)+'" onclick="toggleSeed('+t.id+')">Seed '+(t.seed?'on':'off')+'</button>' : '';
+ return '<article class="row'+(complete?' complete':'')+'">'+fileIcon(t.kind)+
+   '<div class="name"><strong>'+esc(t.name)+'</strong><small>'+t.kind+' · '+esc(t.size)+' · '+status+'</small></div>'+
+   '<div class="track"><small>'+t.pct+'%</small><progress aria-label="Download progress" value="'+t.pct+'" max="100"></progress></div>'+
+   '<div class="seedslot">'+seedControl+'</div>'+
+   '<button class="more" aria-label="Actions for '+esc(t.name)+'" onclick="actions('+t.id+')">•••</button></article>';
+}
+const addButton='<button onclick="addDialog()">Add torrent</button>';
+function render(){
+ document.body.className=view;
+ document.querySelectorAll('[data-view]').forEach(button=>button.setAttribute('aria-pressed',button.dataset.view===view));
+ const count=items.length;
+ $('#screen').innerHTML='<div class="section"><h1>Downloads</h1>'+addButton+'</div><button class="dropzone" onclick="addDialog()"><strong>Drop a magnet link or .torrent file here</strong><small>or paste a magnet with ⌘V</small></button><div class="queuehead"><span>Transfer queue</span><small>'+count+' '+(count===1?'torrent':'torrents')+'</small></div>'+items.map(row).join('');
+ $('#destination').textContent='Download folder · '+folder;
+}
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;render()});
+function toggleSeed(id){const t=items.find(x=>x.id===id);t.seed=!t.seed;render()}
+function actions(id){const t=items.find(x=>x.id===id);
+modal('<h2>'+esc(t.name)+'</h2><p>'+state(t)+' · '+t.pct+'%</p><button id="toggle">'+(t.pct===100?(t.seed?'Stop seeding':'Start seeding'):t.paused?'Resume':'Pause')+'</button> <button id="finder">Reveal in Finder</button><hr><button id="forget">Remove from list</button> <button class="danger" id="del">Remove and delete files…</button>'+(t.pct<100?'<hr><button id="finish">Preview completion</button>':''));
+$('#toggle').onclick=()=>{if(t.pct===100)t.seed=!t.seed;else t.paused=!t.paused;panel.close();render()};$('#finder').onclick=()=>toast('Finder preview · '+folder+'/'+t.name);
+function remove(){items=items.filter(x=>x.id!==id);panel.close();render()}
+$('#forget').onclick=remove;$('#del').onclick=()=>{modal('<h2>Delete downloaded files?</h2><p>'+esc(t.name)+' will be removed together with its downloaded files.</p><button class="danger" id="confirm">Delete files</button>');$('#confirm').onclick=remove};
+if($('#finish'))$('#finish').onclick=()=>{t.pct=100;panel.close();render();if(notify)toast('Download complete · '+t.name)}}
+function add(name){items.unshift({id:Date.now(),name,kind:'Unknown',pct:0,pending:true,seed,size:'Size pending'});if(panel.open)panel.close();render()}
+function magnet(v){if(!/^magnet:\?/.test(v)){toast('Enter a magnet link');return}add(new URLSearchParams(v.slice(8)).get('dn')||'Resolving magnet')}
+function addDialog(){modal('<h2>Add torrent</h2><form id="entry"><label>Magnet link<input id="link" required placeholder="magnet:?xt=…"></label><button>Add magnet</button> <button type="button" onclick="document.querySelector(\'#file\').click()">Choose .torrent</button></form>');$('#entry').onsubmit=e=>{e.preventDefault();magnet($('#link').value.trim())}}
+$('#file').onchange=e=>{if(e.target.files[0])add(e.target.files[0].name);e.target.value=''};
+document.ondragover=e=>{e.preventDefault();document.body.classList.add('drag')};document.ondragleave=()=>document.body.classList.remove('drag');
+document.ondrop=e=>{e.preventDefault();document.body.classList.remove('drag');const f=e.dataTransfer.files[0];if(f&&/\.torrent$/i.test(f.name))add(f.name);else magnet((e.dataTransfer.getData('text/uri-list')||e.dataTransfer.getData('text/plain')).trim())};
+document.onpaste=e=>{if(!panel.open&&e.clipboardData.getData('text').startsWith('magnet:?'))magnet(e.clipboardData.getData('text'))};
+$('#settings').onclick=()=>{modal('<h2>Settings</h2><label>Download folder<input id="path" value="'+esc(folder)+'"></label><label><input id="seed" type="checkbox" '+(seed?'checked':'')+'> Seed new torrents after completion</label><label><input id="notify" type="checkbox" '+(notify?'checked':'')+'> Notify when downloads finish</label><button id="save">Save</button>');$('#save').onclick=()=>{folder=$('#path').value.trim()||folder;seed=$('#seed').checked;notify=$('#notify').checked;panel.close();render()}};
+$('#about').onclick=()=>modal('<h2>About this prototype</h2><p>Interactive Mac torrent client concept. Transfers, notifications and file actions are simulated.</p><p>Embedded prototype symbols. Production icon set planned from <a href="https://icons8.com">Icons8</a>.</p>');
+render();
+</script></html>
