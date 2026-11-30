@@ -37,3 +37,13 @@ footer{display:flex;align-items:center;justify-content:space-between;gap:20px;pa
 @media(max-width:850px){.hero{grid-template-columns:1fr;gap:48px;padding-top:65px}.intro{max-width:640px}.preview{max-width:640px;width:100%;margin-inline:auto}.windows{grid-template-columns:1fr 1fr}.windows .text-link{grid-column:2}.features{grid-template-columns:1fr;gap:25px}}
 @media(max-width:600px){.topbar{height:65px}nav{gap:15px;font-size:9px}.brand{font-size:11px}.hero{padding-block:52px 80px}h1{font-size:52px}.lede{font-size:14px}.preview-content{padding-inline:11px}.torrent{grid-template-columns:20px minmax(0,1fr) 64px 30px;gap:6px}.torrent-name strong{font-size:9px}.torrent-name small{font-size:7px}.progress{font-size:7px}.install-section{padding-block:55px}.install-grid,.network-inner,.windows{grid-template-columns:1fr;gap:30px}.features{padding-block:66px}.network{padding-block:50px}.windows{padding-block:55px}.windows .text-link{grid-column:auto}footer{flex-wrap:wrap}footer>span{order:3;width:100%}}
 @media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}}
+
+/* Page-wide refinements: clearer platform entry points and softer preview depth. */
+body::before{content:"";display:block;height:3px;background:var(--red)}
+nav a{min-height:44px;display:flex;align-items:center}
+.preview{box-shadow:0 22px 50px #19191912,0 3px 10px #1919190a}
+.copy{min-width:44px;min-height:36px;font-size:11px}
+details summary{padding-block:5px;font-size:11px}
+.windows{border-top:1px solid var(--rule)}
+@media(max-width:600px){nav{font-size:11px}nav a{min-height:44px}.hero-actions{gap:16px}.text-link{padding-block:8px}}
+footer,footer>div{font-size:10px}footer .brand{font-size:11px}
