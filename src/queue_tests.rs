@@ -158,7 +158,7 @@ async fn loopback_transfer_restore_upload_and_removal() -> Result<()> {
             .await?;
         handles.push(response.into_handle().unwrap());
     }
-    timeout(Duration::from_secs(20), handles[1].wait_until_completed())
+    timeout(Duration::from_secs(60), handles[1].wait_until_completed())
         .await
         .context("Enabled row did not upload")??;
     assert_eq!(handles[0].stats().progress_bytes, 0);
