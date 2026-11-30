@@ -58,6 +58,12 @@ The browser check needs Google Chrome installed. It exercises the rendered UI wi
 - Reveal files or remove a torrent while keeping its files. Delete uses Trash or Recycle Bin for files the app can verify it created exclusively.
 - Close the macOS window to leave the app and its transfers running. Reopen Hardline from the Dock. Quit Hardline to stop the session.
 
+## Screenshots
+
+The [screenshot gallery](docs/screenshots/README.md) includes the Directive, Finch, and Construct themes. The queue items and download folder shown are sample data.
+
+![Hardline desktop queue in the default Directive theme](docs/screenshots/directive-desktop.png)
+
 ## Verification
 
 On arm64 macOS 27.3:
