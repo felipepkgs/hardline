@@ -1,0 +1,195 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "build.rs"
+      - "tauri.conf.json"
+      - "src/**"
+      - "ui/**"
+      - "icons/**"
+      - "capabilities/**"
+      - "scripts/**"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: macos-15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      ref: ${{ steps.commit.outputs.ref }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install frontend checks
+        run: npm install --prefix target/qa --no-audit --no-fund @tauri-apps/cli@2 playwright-core
+      - name: Choose and synchronize version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          CURRENT="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')"
+          if git rev-parse "v$CURRENT" >/dev/null 2>&1; then
+            python3 scripts/release_version.py --tag-exists
+          else
+            python3 scripts/release_version.py
+          fi
+          VERSION="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Validate release
+        run: |
+          cargo fmt --check
+          cargo test --locked
+          cargo clippy --locked --all-targets -- -D warnings
+          python3 -m unittest tests.test_release_version
+          node tests/frontend.cjs
+      - name: Commit automatic version bump
+        id: commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add Cargo.toml Cargo.lock tauri.conf.json
+            git commit -m "chore: bump version to ${{ steps.version.outputs.version }} [skip ci]"
+            git push origin HEAD:main
+          fi
+          echo "ref=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  build-macos:
+    needs: prepare
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build Apple Silicon app
+        run: npx --yes @tauri-apps/cli@2 build --target aarch64-apple-darwin --bundles app
+      - name: Package app
+        run: ditto -c -k --sequesterRsrc --keepParent target/aarch64-apple-darwin/release/bundle/macos/Hardline.app Hardline.app.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hardline-macos
+          path: Hardline.app.zip
+          if-no-files-found: error
+
+  build-windows:
+    needs: prepare
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build Windows executable
+        run: npx --yes @tauri-apps/cli@2 build --no-bundle
+      - name: Package executable and runtime note
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path package | Out-Null
+          Copy-Item target/release/hardline.exe package/Hardline.exe
+          @'
+          Hardline on Windows
+
+          Requires Windows 10 (version 1709 or later) or Windows 11 and the Microsoft Edge WebView2 Runtime.
+          If Hardline reports that WebView2 is missing, install the Evergreen Runtime from:
+          https://developer.microsoft.com/microsoft-edge/webview2/
+
+          This ZIP contains the Hardline executable only. Extract the ZIP and run Hardline.exe.
+          '@ | Set-Content -Encoding utf8 package/README.txt
+          Compress-Archive -Path package/* -DestinationPath Hardline-Windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hardline-windows
+          path: Hardline-Windows-x64.zip
+          if-no-files-found: error
+
+  publish:
+    needs: [prepare, build-macos, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: hardline-macos
+      - uses: actions/download-artifact@v4
+        with:
+          name: hardline-windows
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+          fetch-depth: 0
+      - name: Tag and publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          if ! git rev-parse "v$VERSION" >/dev/null 2>&1; then
+            git tag -a "v$VERSION" -m "Hardline v$VERSION"
+            git push origin "v$VERSION"
+          fi
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release upload "v$VERSION" Hardline.app.zip Hardline-Windows-x64.zip --clobber
+          else
+            gh release create "v$VERSION" Hardline.app.zip Hardline-Windows-x64.zip \
+              --title "Hardline v$VERSION" --generate-notes \
+              --notes "Apple Silicon macOS and Windows x64 builds. The macOS app is ad-hoc signed, not notarized. The Windows ZIP uses the system WebView2 Runtime and includes an install note."
+          fi
+      - name: Update Homebrew tap
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::warning::Set HOMEBREW_TAP_TOKEN to a fine-grained token for felipepkgs/homebrew-hardline with Contents: read and write."
+            exit 0
+          fi
+          SHA="$(shasum -a 256 Hardline.app.zip | awk '{print $1}')"
+          git clone "https://x-access-token:$GH_TOKEN@github.com/felipepkgs/homebrew-hardline.git" tap
+          cd tap
+          python3 - "$VERSION" "$SHA" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+          path = Path("Casks/hardline.rb")
+          text = path.read_text()
+          text = re.sub(r'^  version ".*"$', f'  version "{sys.argv[1]}"', text, count=1, flags=re.M)
+          text = re.sub(r'^  sha256 ".*"$', f'  sha256 "{sys.argv[2]}"', text, count=1, flags=re.M)
+          path.write_text(text)
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add Casks/hardline.rb
+          git commit -m "Bump hardline to v$VERSION"
+          git push

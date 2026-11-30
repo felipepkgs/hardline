@@ -2,6 +2,7 @@
 mod files;
 mod platform;
 mod queue;
+mod webview2;
 
 use queue::{Queue, Settings, Snapshot};
 use std::{fs, io::Write, sync::Arc, time::Duration};
@@ -55,6 +56,11 @@ fn attribution() -> Result<(), String> {
 }
 
 fn main() {
+    if !webview2::is_available() {
+        webview2::show_install_notice();
+        return;
+    }
+
     tauri::Builder::default().plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![snapshot,add,drop_file,action,save_settings,attribution])
         .setup(|app| {

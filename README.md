@@ -1,6 +1,25 @@
 # Hardline
 
-Hardline is a small BitTorrent desktop client. The first release target is Apple Silicon macOS. Transfers run in the application process using librqbit. Windows support remains unverified.
+Hardline is a small BitTorrent desktop client. Apple Silicon macOS is the primary release target; Windows x64 ZIP builds are provided as an additional platform. Transfers run in the application process using librqbit.
+
+## Install
+
+On Apple Silicon macOS 11 or later:
+
+```sh
+brew tap felipepkgs/homebrew-hardline
+brew install --cask hardline
+```
+
+Upgrade with `brew upgrade --cask hardline`. Uninstalling keeps the queue and settings; use `brew uninstall --cask --zap hardline` to remove them too. Downloaded files are kept. Releases and downloads are also available from the [Hardline site](https://felipepkgs.github.io/hardline/).
+
+Windows x64 builds are published as a ZIP with `Hardline.exe` and a setup note. They require Windows 10 version 1709 or later (or Windows 11) and the Microsoft Edge WebView2 Runtime; the runtime is not bundled. If it is missing, Hardline shows an install link at launch.
+
+## Versioning and releases
+
+The release workflow runs on pushes to `main` and from Actions → Release → Run workflow. It checks the version in `Cargo.toml` and synchronizes Tauri and `Cargo.lock`. If that version has already been released, it increments the patch number and commits the synchronized version files. To choose a minor or major release, set the desired version in `Cargo.toml` and push it before that version has a release tag.
+
+The workflow validates the project, builds the Apple Silicon app and Windows ZIP, tags the release, and uploads both assets. To update the separate Homebrew tap automatically, configure the `HOMEBREW_TAP_TOKEN` Actions secret with a fine-grained token limited to `felipepkgs/homebrew-hardline` and `Contents: read and write`. Without it, the release still publishes and the tap needs a manual checksum/version update.
 
 ## Requirements
 
