@@ -560,3 +560,7 @@ impl Queue {
         self.tick().await
     }
 }
+
+#[cfg(test)]
+#[path = "queue_tests.rs"]
+mod tests;

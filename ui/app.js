@@ -152,7 +152,8 @@ function settings() {
 }
 function scheduleHint() {
   clearTimeout(hintTimer);
-  if (!document.hidden && !motion.matches && !$("#hint").matches(":hover,:focus")) hintTimer = setTimeout(nextHint,15000);
+  const canRotate = () => !document.hidden && !motion.matches && !$("#hint").matches(":hover,:focus");
+  if (canRotate()) hintTimer = setTimeout(() => { if (canRotate()) nextHint(); },15000);
 }
 function nextHint() {
   hintIndex = (hintIndex + 1) % hints().length; $("#hint span").textContent = hints()[hintIndex]; scheduleHint();

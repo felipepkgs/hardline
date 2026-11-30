@@ -1,5 +1,7 @@
 use anyhow::Result;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(not(target_os = "macos"))]
+use std::path::PathBuf;
 
 pub fn reveal(path: &Path) -> Result<()> {
     Ok(tauri_plugin_opener::reveal_item_in_dir(path)?)

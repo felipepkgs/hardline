@@ -12,6 +12,7 @@ button,select,input{font:inherit;color:inherit}button,select{background:var(--pa
 button:disabled{cursor:default;opacity:.5}button:hover:enabled{background:color-mix(in srgb,var(--accent) 9%,var(--paper))}
 :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 [data-theme=directive] .primary{background:var(--ink);color:var(--paper)}
+[data-theme=directive] .primary:hover:enabled{background:#393631;color:var(--paper)}
 [data-theme=finch] button{color:var(--accent)}
 .drop{width:100%;padding:26px 12px;margin:20px 0 26px;border:1px dashed var(--rule);background:transparent}.drop strong,.drop small,.name strong,.name small{display:block}.drop strong{font-size:15px;font-weight:500}.drop small{margin-top:5px}
 body.drag .drop{outline:2px solid var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--paper))}

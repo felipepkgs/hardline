@@ -2,21 +2,30 @@
 
 ## Resume here
 
-Read this file, HARDLINE.md, then run `git status --short` and `git log -4 --oneline`. The baseline commit 4fcf981 contains the untouched prototype. Work on main. Generated products, verification tooling and logs are under ignored target/. Development machine is arm64 macOS 27.3. No remote publication requested.
+Read this file and HARDLINE.md, then run `git status --short` and `git log -4 --oneline`. Work on main. Generated builds, browser captures, tool installations and logs stay in ignored target/. This workspace is arm64 macOS 27.3. There is no remote configured.
 
-## Decisions and current code
+## Architecture and decisions
 
-- Tauri 2, one embedded librqbit 9.1 session. Rust queue owns saved policy, verified completion, notifications, downloaded-file identity and removal. Atomic app-data queue.json plus cached metainfo. Protect existing payloads by refusing filename collisions. Never recursively remove a payload directory.
-- The system webview renders one keyed list. Directive default, Finch and Construct in Settings. Hint advances every 15 s or on activation, pauses when hidden, hovered or focused, and uses manual cycling for reduced motion.
-- Closing the macOS window hides it. Dock reopen shows it. Quit stops the session. macOS-only Objective-C adapter handles native completion notification clicks.
-- Created project, UI, local Icons8 assets and app icon. Initial Rust cargo check passed before replacement of the notification adapter. JS syntax passed. macOS release build started. Treat implementation as provisional until the checks below pass.
+- Tauri 2 and one embedded librqbit session. Rust owns queue state, saved settings, completion and removal. The UI sends commands by info hash and renders snapshots.
+- Versioned JSON state and per-torrent cached metainfo are atomically persisted. Downloads go into a user-selected destination. Existing files are protected by create-new reservation. Delete only moves individually verified app-owned files into Trash. It never recursively trashes the destination directory.
+- The keyed system-webview list defaults to Directive. Finch and Construct are in Settings. Hints rotate every 15 seconds while visible, stop when focused or hovered, and become manual under reduced motion.
+- macOS window close hides the app, Dock reopen shows it, and Quit stops the engine. A macOS UserNotifications adapter delivers a notification after completion state is persisted and reveals the finished download on click.
+- No first-run README screen or window-close confirmation. The code is the UI source of truth.
 
-## Verification sequence
+## Verified
 
-1. Check `tail -30 target/release-build.log` and `ls target/release/bundle/macos`. Rebuild with `target/qa/node_modules/.bin/tauri build --bundles app` or `npx --yes @tauri-apps/cli@2 build --bundles app`. Run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`.
-2. Add a deterministic two-torrent loopback test using temporary destinations, an embedded seeder and a local tracker. Exercise magnet and file intake, duplicate identity, pause/resume, completion marker, per-row and default seeding, a second peer that verifies actual upload, and stop/reopen. Ensure removal preserves neighboring data. Ship the test in Git.
-3. Render the frontend with a mock IPC snapshot in a browser test at 900 and 390 px. Check all three themes, focus retention, keyboard actions, Settings persistence, footer timing/reduced motion and overflow. Verify an actual packaged webview launch separately.
-4. Inspect release architecture, ad-hoc signature and bundle size. Measure the running app and webview memory and verify close/Dock reopen/Quit. Record which notification behavior or platform checks still require manual testing.
-5. Write README with prerequisites, commands, macOS artifact path, verification results and limitations. Update this handoff and commit the verified work. Do not claim Windows support.
+- `cargo test --locked`: two passing tests. A local tracker and embedded peer verify magnet intake, `.torrent` import, duplicate prevention, pause/resume, global and per-torrent seeding, actual upload of the enabled torrent after session restart, deletion and adjacent-file preservation.
+- `cargo clippy --locked --all-targets -- -D warnings` and `cargo fmt --check` passed.
+- `node tests/frontend.cjs` passed the three themes at 390 px and 900 px, loaded assets, aligned progress bars, row focus, seeding controls, and hint timing with reduced motion.
+- macOS arm64 `.app` release bundle built at 16.86 MiB (17 MiB rounded by `du`). `file` confirms an arm64 Mach-O. The signed app passes strict `codesign --verify --deep --strict`. Launched the app, checked Settings and existing queue rendering, closed with Command-W, confirmed the app process stayed up, then reopened and confirmed the queue restored. A process sample showed 21 MiB RSS for the Rust app process. The separate webview process was not measured.
+- Icons8 image assets and the app icon are local. The license is in `ui/icons/LICENSE.md`.
 
-The toolchain and Cargo dependencies are installed. Browser verification tooling and Tauri CLI are installed locally under target/qa. Run commands from the repository root. Sandbox escalation is required for writes/builds in this session. User authorized project work and Rust dependencies. If the session ends, persisted Git and this file are the recovery point.
+## Finish or resume checks
+
+1. Re-run `codesign --verify --deep --strict target/release/bundle/macos/Hardline.app` after changes. Test notifications and clicks with an isolated disposable queue before delivery.
+2. Re-run the loopback test after queue changes. Rebuild with `npx --yes @tauri-apps/cli@2 build --bundles app`.
+3. Re-run `node tests/frontend.cjs` and review captures under `target/ui-check/` after UI changes.
+4. Review `git diff --check` and `git status --short`. Commit the final implementation and README.
+5. Keep Windows unverified until built and exercised on Windows. Do not report notarized distribution.
+
+Run `npx --yes @tauri-apps/cli@2 dev` or `npx --yes @tauri-apps/cli@2 build --bundles app` from the project root. The frontend check tools reside under ignored `target/qa`. Rust dependencies are recorded in Cargo.lock. Local build output is ignored by Git.

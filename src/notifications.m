@@ -31,6 +31,7 @@ void hardline_setup_notifications(void) {
 void hardline_request_notifications(void) {
     [[UNUserNotificationCenter currentNotificationCenter] requestAuthorizationWithOptions:UNAuthorizationOptionAlert
         completionHandler:^(BOOL granted, NSError *error) {
+            (void)granted;
             if (error) NSLog(@"Hardline notification authorization: %@", error.localizedDescription);
         }];
 }
