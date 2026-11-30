@@ -139,14 +139,14 @@ jobs:
     needs: [prepare, build-macos, build-windows]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: hardline-*
-          merge-multiple: true
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.prepare.outputs.ref }}
           fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: hardline-*
+          merge-multiple: true
       - name: Tag and publish release
         env:
           GH_TOKEN: ${{ github.token }}
