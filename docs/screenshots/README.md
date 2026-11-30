@@ -2,6 +2,12 @@
 
 These screenshots show the app UI in its three themes at a 900 × 700 desktop viewport. They are ready to reuse in documentation and social posts:
 
+## Link preview artwork
+
+![Hardline social link preview artwork](../assets/social-preview.png)
+
+The 1200 × 630 artwork is used by the site's Open Graph and Twitter Card metadata. Its editable SVG source is [`social-preview.svg`](../assets/social-preview.svg).
+
 ## Directive (default)
 
 ![Hardline in the Directive theme](directive-desktop.png)

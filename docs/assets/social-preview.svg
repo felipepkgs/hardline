@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="750" height="393.75" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#f4f3ef"/>
+  <rect width="1200" height="4" fill="#b42636"/>
+
+  <image href="icon.png" x="64" y="63" width="34" height="34"/>
+  <text x="112" y="87" fill="#191919" font-family="monospace" font-size="18" font-weight="600" letter-spacing="1">HARDLINE</text>
+
+  <rect x="66" y="164" width="8" height="8" fill="#b42636"/>
+  <text x="88" y="173" fill="#55554f" font-family="monospace" font-size="13" letter-spacing="1.5">A DESKTOP BITTORRENT CLIENT</text>
+
+  <text x="64" y="266" fill="#191919" font-family="Arial, sans-serif" font-size="62" font-weight="500" letter-spacing="-2.7">Your queue.</text>
+  <text x="64" y="337" fill="#b42636" font-family="Georgia, serif" font-size="62" font-style="italic" letter-spacing="-2">Under control.</text>
+
+  <text x="66" y="395" fill="#55554f" font-family="Arial, sans-serif" font-size="19">A focused torrent client with a persistent</text>
+  <text x="66" y="424" fill="#55554f" font-family="Arial, sans-serif" font-size="19">queue and clear control over every download.</text>
+
+  <text x="66" y="512" fill="#55554f" font-family="monospace" font-size="13" letter-spacing=".8">macOS · APPLE SILICON · WINDOWS x64</text>
+  <text x="66" y="572" fill="#191919" font-family="monospace" font-size="15">felipepkgs.github.io/hardline</text>
+
+  <rect x="548" y="64" width="594" height="470" fill="#f4f3ef" stroke="#b8b6ae" stroke-width="1"/>
+  <image href="../screenshots/directive-desktop.png" x="550" y="66" width="590" height="459" preserveAspectRatio="xMidYMid meet"/>
+  <text x="1140" y="568" text-anchor="end" fill="#55554f" font-family="monospace" font-size="11" letter-spacing="1">SAMPLE QUEUE · DIRECTIVE THEME</text>
+</svg>
