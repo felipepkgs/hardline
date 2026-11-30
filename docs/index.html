@@ -40,9 +40,9 @@
       <div><p class="eyebrow"><span></span> Get started</p><h2>On macOS, install<br>with Homebrew.</h2><p class="section-copy">The cask downloads the Apple Silicon app, checks its checksum, and keeps upgrades on the same release channel.</p><a class="button download" href="https://github.com/felipepkgs/hardline/releases/latest/download/Hardline.app.zip">Download latest app <span>↗</span></a></div>
       <div class="install-card">
         <div class="card-heading"><span>Homebrew</span><span>macOS · Apple Silicon</span></div>
-        <div class="command"><code>brew tap felipepkgs/homebrew-hardline<br>brew install --cask hardline</code><button class="copy" type="button" aria-label="Copy Homebrew install commands">Copy</button></div>
-        <details><summary>Install without adding a tap</summary><p>Use the Cask file directly: <code>brew install --cask https://raw.githubusercontent.com/felipepkgs/homebrew-hardline/HEAD/Casks/hardline.rb</code>.</p></details>
-        <p>Upgrade with <code>brew upgrade --cask hardline</code>.</p>
+        <div class="command"><code>brew install --cask felipepkgs/hardline/hardline</code><button class="copy" type="button" aria-label="Copy Homebrew install command">Copy</button></div>
+        <details><summary>Install without Homebrew</summary><p>Download the app ZIP above, open it, and move <code>Hardline.app</code> into Applications. The app is ad-hoc signed and not notarized, so macOS may require Control-click → Open the first time.</p></details>
+        <p>Upgrade with <code>brew upgrade --cask felipepkgs/hardline/hardline</code>.</p>
         <details><summary>Uninstalling</summary><p><code>brew uninstall --cask hardline</code> removes the app and leaves your queue and settings. Add <code>--zap</code> to remove those too. Downloaded files are kept.</p></details>
       </div>
     </div>

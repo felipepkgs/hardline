@@ -1,7 +1,7 @@
 "use strict";
 const copyButton = document.querySelector(".copy");
 copyButton?.addEventListener("click", async () => {
-  const commands = "brew tap felipepkgs/homebrew-hardline\nbrew install --cask hardline";
+  const commands = "brew install --cask felipepkgs/hardline/hardline";
   try {
     await navigator.clipboard.writeText(commands);
     copyButton.textContent = "Copied";
