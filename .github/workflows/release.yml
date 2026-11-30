@@ -44,11 +44,13 @@ jobs:
         run: npm install --prefix target/qa --no-audit --no-fund @tauri-apps/cli@2 playwright-core
       - name: Choose and synchronize version
         id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           CURRENT="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')"
-          if git rev-parse "v$CURRENT" >/dev/null 2>&1; then
+          if gh release view "v$CURRENT" >/dev/null 2>&1; then
             python3 scripts/release_version.py --tag-exists
           else
             python3 scripts/release_version.py
@@ -139,10 +141,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: hardline-macos
-      - uses: actions/download-artifact@v4
-        with:
-          name: hardline-windows
+          pattern: hardline-*
+          merge-multiple: true
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.prepare.outputs.ref }}
