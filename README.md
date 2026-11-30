@@ -11,6 +11,12 @@ brew tap felipepkgs/homebrew-hardline
 brew install --cask hardline
 ```
 
+To install without adding the tap, install its Cask file directly:
+
+```sh
+brew install --cask https://raw.githubusercontent.com/felipepkgs/homebrew-hardline/HEAD/Casks/hardline.rb
+```
+
 Upgrade with `brew upgrade --cask hardline`. Uninstalling keeps the queue and settings; use `brew uninstall --cask --zap hardline` to remove them too. Downloaded files are kept. Releases and downloads are also available from the [Hardline site](https://felipepkgs.github.io/hardline/).
 
 Windows x64 builds are published as a ZIP with `Hardline.exe` and a setup note. They require Windows 10 version 1709 or later (or Windows 11) and the Microsoft Edge WebView2 Runtime; the runtime is not bundled. If it is missing, Hardline shows an install link at launch.
