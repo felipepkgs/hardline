@@ -6,14 +6,12 @@ Read this file and HARDLINE.md, then run `git status --short`, `git log -4 --one
 
 ## Release delivery progress (2026-11-30)
 
-- Release/version automation, the static product site and Pages workflow are committed and pushed. The site is live at <https://felipepkgs.github.io/hardline/>. The Pages workflow succeeded on run 46419106331.
-- The separate public tap is <https://github.com/felipepkgs/homebrew-hardline>. It contains the Cask and install/uninstall documentation. Its checksum is still a placeholder until the first release artifact is published.
-- The release workflow versions from `Cargo.toml`, syncs `tauri.conf.json` and `Cargo.lock`, auto-increments patch after a released tag, builds macOS Apple Silicon and Windows x64, publishes both ZIPs, and updates the tap when the `HOMEBREW_TAP_TOKEN` Actions secret is set.
-- First CI attempt exposed missing Windows `icons/icon.ico`; added the multi-size icon in `8c4608e`. Second attempt reached validation but the loopback upload test hit its 20-second deadline; increased that test’s network wait to 60 seconds in `114e52c` (local test passes).
-- Both macOS and Windows builds succeeded in run 46423961246. Publishing failed after it pushed tag `v0.1.0` because artifacts were extracted into subfolders. That tag has no GitHub Release yet. Commit `f0bf136` merges artifacts into the workspace and decides patch bumps from existing GitHub Releases, so it can recover the incomplete `v0.1.0` tag.
-- Run 46426906319 also built both targets, but checkout cleaned the downloaded ZIPs before publishing. Commit after that run reorders checkout before artifact download. Current retryable run is the one triggered by this workflow fix; get its ID with `gh run list --limit 3` and keep it active. Once it completes, confirm Release `v0.1.0`, populate the tap with the real app ZIP SHA-256, and audit the Cask.
-- After release succeeds: download `Hardline.app.zip`, calculate SHA-256, replace the placeholder in `target/homebrew-hardline/Casks/hardline.rb`, run Homebrew Cask audit if available, and push the updated tap. Add a Windows download link to `docs/index.html`, change the “being validated” copy, deploy Pages, and check the live link.
-- Automatic cross-repo tap updates need a fine-grained PAT scoped only to `felipepkgs/homebrew-hardline` with `Contents: read and write`, saved as `HOMEBREW_TAP_TOKEN` in Hardline’s Actions secrets. Do not use the broad local `gh` credential as the workflow secret.
+- Release/version automation, the static product site and Pages workflow are pushed. The site is live at <https://felipepkgs.github.io/hardline/>; the latest Pages deployment succeeded as run 46433749109.
+- First public release `v0.1.0` is live at <https://github.com/felipepkgs/hardline/releases/tag/v0.1.0> with Apple Silicon macOS and Windows x64 ZIPs. Full CI, including both builds and publishing, succeeded in run 46430644279.
+- The public tap is <https://github.com/felipepkgs/homebrew-hardline>. Its Cask version and SHA-256 match the release; `brew audit --cask --strict --online felipepkgs/hardline/hardline` passed on Homebrew 7.0.17. The verified command is `brew install --cask felipepkgs/hardline/hardline`; it auto-taps and trusts only that Cask. Downloading the app ZIP from the site is the option that requires no Homebrew.
+- The release workflow reads version from `Cargo.toml`, syncs `tauri.conf.json` and `Cargo.lock`, increments patch after an existing GitHub Release, builds macOS Apple Silicon and Windows x64, and publishes both ZIPs. A manual minor/major bump works by setting an unreleased version in `Cargo.toml`.
+- Automatic cross-repo tap updates still need a fine-grained PAT scoped only to `felipepkgs/homebrew-hardline` with `Contents: read and write`, saved as `HOMEBREW_TAP_TOKEN` in Hardline’s Actions secrets. It is not set. Until then, a release still publishes but the Cask version/SHA needs a manual update. Do not use the broad local `gh` credential as the workflow secret.
+- CI initially found a missing Windows icon and a short loopback upload timeout; both are fixed. The publish job also needed a Git identity, merged artifact download, and checkout-before-download ordering. The successful release run verifies those fixes.
 
 ## Architecture and decisions
 
@@ -37,6 +35,6 @@ Read this file and HARDLINE.md, then run `git status --short`, `git log -4 --one
 2. Re-run the loopback test after queue changes. Rebuild with `npx --yes @tauri-apps/cli@2 build --bundles app`.
 3. Re-run `node tests/frontend.cjs` and review captures under `target/ui-check/` after UI changes.
 4. Review `git diff --check` and `git status --short`. Keep each fix in a focused commit.
-5. The Windows x64 build has compiled far enough to reveal the missing icon; confirm the next release run completes and publishes the ZIP. No real Windows machine launch has been checked. Do not report notarized distribution.
+5. No real Windows machine launch has been checked. The macOS app is ad-hoc signed and not notarized.
 
 Run `npx --yes @tauri-apps/cli@2 dev` or `npx --yes @tauri-apps/cli@2 build --bundles app` from the project root. The frontend check tools reside under ignored `target/qa`. Rust dependencies are recorded in Cargo.lock. Local build output is ignored by Git.
