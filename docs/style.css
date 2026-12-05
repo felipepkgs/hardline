@@ -48,3 +48,69 @@ details summary{padding-block:5px;font-size:11px}
 @media(max-width:600px){nav{font-size:11px}nav a{min-height:44px}.hero-actions{gap:16px}.text-link{padding-block:8px}}
 @media(hover:hover) and (pointer:fine){a:hover{text-decoration:underline;text-decoration-color:var(--red);text-underline-offset:4px}.button:hover{text-decoration:none;background:var(--ink);color:var(--paper)}.primary:hover{background:var(--red);border-color:var(--red)}.copy:hover{background:#353531}}
 footer,footer>div{font-size:10px}footer .brand{font-size:11px}
+
+/* A sharper, product-led landing page. */
+.topbar{height:76px;border-bottom:0}
+.hero{display:block;width:100%;max-width:none;margin:0;background:#1d2422;color:#f4f3ef}
+.hero-inner{width:min(1440px,calc(100% - 112px));max-width:1440px;margin-inline:auto;display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);gap:clamp(40px,7vw,92px);align-items:center;padding-block:clamp(72px,9vw,116px) 104px}
+.hero .eyebrow{color:#c4c9c2}
+.hero h1{font-size:clamp(58px,7.6vw,96px);letter-spacing:-.065em;line-height:.92}
+.hero h1 em{color:#e56b6f}
+.hero .lede{max-width:43ch;color:#c4c9c2;font-size:17px;line-height:1.75}
+.hero .primary{background:#f4f3ef;color:#191919;border-color:#f4f3ef}
+.hero .text-link{color:#f4f3ef;border-color:#75807a}
+.facts{color:#b9c1bb;font-size:10px}
+.facts span{padding:7px 9px;border:1px solid #68716d;border-radius:2px}
+.preview{transform:none;border-color:#777a73;box-shadow:0 32px 70px #0005}
+.preview-caption{color:#c4c9c2}
+.install-section{background:#e9e8e2;border:0;padding-block:clamp(72px,9vw,108px)}
+.install-grid{gap:clamp(40px,8vw,112px)}
+.install-grid h2,.section-heading h2,.network h2{font-size:clamp(36px,4.7vw,58px);letter-spacing:-.055em}
+.install-card{padding:24px;box-shadow:8px 8px 0 #19191912}
+.features{padding-block:clamp(76px,9vw,112px);align-items:start}
+.feature-list article{padding-block:24px;border-color:#a9a79f}
+.feature-list h3{font-size:18px}
+.feature-list p{max-width:48ch;font-size:14px;line-height:1.7}
+.network{padding-block:clamp(64px,8vw,96px)}
+.network-inner{gap:clamp(40px,9vw,128px)}
+.network h2{color:#f4f3ef}
+.network-inner>p{font-size:16px}
+.windows{padding-block:56px;grid-template-columns:.8fr 1.2fr auto;gap:32px}
+.windows .eyebrow{color:var(--red)}
+.windows h2{font-size:30px}
+footer{padding-block:30px}
+@media(max-width:850px){.hero-inner{width:min(100% - 48px,720px);grid-template-columns:1fr;gap:54px}.intro{max-width:680px}.preview{transform:none}.windows{grid-template-columns:1fr 1fr}.windows>div:first-child{grid-column:1/-1}.windows .text-link{grid-column:2}}
+@media(max-width:600px){.hero-inner{padding-block:62px 84px;gap:48px}.hero h1{font-size:clamp(54px,13vw,72px)}.install-grid{gap:36px}.windows{grid-template-columns:1fr;gap:20px}.windows>div:first-child,.windows .text-link{grid-column:auto}.windows h2{font-size:28px}}
+.preview{color:var(--ink);margin:0}
+.preview-heading h2,.queue-label strong,.torrent-name strong,.progress>span,.torrent button{color:var(--ink)}
+.drop{position:relative;min-height:104px;overflow:hidden;color:var(--muted)}
+.drop strong,.drop small{position:relative;z-index:1}
+.preview-caption{position:static;display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;color:#c4c9c2;white-space:nowrap}
+.progress i b{transition:width .5s linear}
+@media (prefers-reduced-motion:reduce){.progress i b{transition:none}}
+.preview-bar{height:58px;justify-content:flex-start;gap:16px;padding-inline:18px;background:#f1f0ec;color:#55554f}
+.preview-bar>strong{font:600 13px var(--sans);color:#454541}
+.traffic{gap:6px}
+.traffic i{width:11px;height:11px;background:#e4e3de;border-color:#b3b1aa}
+.window-actions{display:flex;gap:8px;margin-left:auto}
+.window-actions span{padding:8px 11px;border:1px solid #77756e;color:var(--ink);font:10px var(--mono)}
+.preview-content{padding:24px 22px 18px}
+.preview-heading{margin-bottom:18px}
+.preview-heading h2{font:500 27px/1.15 var(--sans)}
+.add{padding:10px 13px;font:11px var(--mono)}
+.drop{display:flex;min-height:144px;flex-direction:column;align-items:center;justify-content:center;padding:20px 16px}
+.drop strong{max-width:40ch;text-align:center;font-size:12px}
+.drop small{font-size:10px}
+.torrent{grid-template-columns:38px minmax(0,1fr) minmax(90px,28%) 44px;gap:14px;padding:18px 9px}
+.file-icon{width:32px;height:32px;font-size:14px}
+.file-icon.folder{border:0;color:#c28a39}
+.file-icon svg{display:block;width:100%;height:100%}
+.torrent-name strong{font-size:13px}
+.torrent-name small{font-size:10px}
+.progress{font-size:10px}
+.torrent button,.seed-state{min-height:40px;padding:7px 8px;font-size:10px}
+.preview-footer{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:14px 22px 4px;color:var(--muted);font:10px/1.55 var(--mono)}
+.preview-footer span:first-child{display:grid;gap:3px}
+.preview-footer small{font-size:9px;text-transform:uppercase;letter-spacing:.05em}
+.preview-footer code{color:var(--ink);font:inherit}
+@media(max-width:600px){.preview-bar{height:50px;padding-inline:10px;gap:9px}.window-actions{gap:5px}.window-actions span{padding:7px 6px;font-size:9px}.preview-content{padding:17px 12px 12px}.preview-heading h2{font-size:22px}.drop{min-height:132px;padding:54px 10px 18px}.torrent{grid-template-columns:30px minmax(0,1fr) 64px 36px;gap:7px;padding:13px 3px}.file-icon{width:27px;height:27px}.torrent-name strong{font-size:10px}.torrent-name small{font-size:8px}.progress{font-size:8px}.torrent button,.seed-state{min-height:34px;padding:5px 4px;font-size:8px}.preview-footer{align-items:flex-start;flex-direction:column;gap:8px;padding-inline:12px}.preview-caption{align-items:flex-start;font-size:8px}}

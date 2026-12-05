@@ -15,3 +15,15 @@ copyButton?.addEventListener("click", async () => {
     selection.addRange(range);
   }
 });
+
+const preview = document.querySelector(".preview");
+const progressFill = preview?.querySelector(".torrent:not(.complete) .progress b");
+const progressValue = preview?.querySelector(".torrent:not(.complete) .progress-value");
+let progress = 68;
+
+window.setInterval(() => {
+  if (!progressFill || !progressValue) return;
+  progress = progress >= 99 ? 68 : Math.min(99, progress + 0.5);
+  progressFill.style.width = `${progress}%`;
+  progressValue.textContent = `${progress.toFixed(1)}%`;
+}, 500);
