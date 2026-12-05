@@ -1,6 +1,6 @@
 # Hardline
 
-Hardline is a small BitTorrent desktop client. Apple Silicon macOS is the primary release target; Windows x64 ZIP builds are provided as an additional platform. Transfers run in the application process using librqbit.
+Hardline is a small BitTorrent desktop client. Apple Silicon macOS is the supported release target. An experimental Windows x64 ZIP is also published, but it has not been run on a Windows machine and is not a supported release. Transfers run in the application process using librqbit.
 
 ## Install
 
@@ -14,7 +14,7 @@ To install without Homebrew, download `Hardline.app.zip` from the [latest releas
 
 Upgrade with `brew upgrade --cask felipepkgs/hardline/hardline`. Uninstalling keeps the queue and settings; use `brew uninstall --cask --zap felipepkgs/hardline/hardline` to remove them too. Downloaded files are kept. Releases and downloads are also available from the [Hardline site](https://felipepkgs.github.io/hardline/).
 
-Windows x64 builds are published as a ZIP with `Hardline.exe` and a setup note. They require Windows 10 version 1709 or later (or Windows 11) and the Microsoft Edge WebView2 Runtime; the runtime is not bundled. If it is missing, Hardline shows an install link at launch.
+The experimental Windows x64 ZIP contains `Hardline.exe` and a setup note. It requires Windows 10 version 1709 or later (or Windows 11) and the Microsoft Edge WebView2 Runtime; the runtime is not bundled. If it is missing, Hardline shows an install link at launch. Windows runtime behavior has not been verified.
 
 ## Versioning and releases
 

@@ -164,7 +164,7 @@ jobs:
           else
             gh release create "v$VERSION" Hardline.app.zip Hardline-Windows-x64.zip \
               --title "Hardline v$VERSION" --generate-notes \
-              --notes "Apple Silicon macOS and Windows x64 builds. The macOS app is ad-hoc signed, not notarized. The Windows ZIP uses the system WebView2 Runtime and includes an install note."
+              --notes "Supported: Apple Silicon macOS. Experimental, runtime unverified: Windows x64 ZIP. The macOS app is ad-hoc signed, not notarized. The Windows ZIP uses the system WebView2 Runtime and includes an install note."
           fi
       - name: Update Homebrew tap
         env:
