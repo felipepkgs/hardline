@@ -1,5 +1,6 @@
 #import <Cocoa/Cocoa.h>
 #import <UserNotifications/UserNotifications.h>
+#import <dispatch/dispatch.h>
 
 @interface HardlineNotifications : NSObject <UNUserNotificationCenterDelegate>
 @end
@@ -23,12 +24,16 @@
 @end
 
 void hardline_setup_notifications(void) {
-    static HardlineNotifications *delegate;
-    delegate = [[HardlineNotifications alloc] init];
-    [UNUserNotificationCenter currentNotificationCenter].delegate = delegate;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        static HardlineNotifications *delegate;
+        delegate = [[HardlineNotifications alloc] init];
+        [UNUserNotificationCenter currentNotificationCenter].delegate = delegate;
+    });
 }
 
 void hardline_request_notifications(void) {
+    hardline_setup_notifications();
     [[UNUserNotificationCenter currentNotificationCenter] requestAuthorizationWithOptions:UNAuthorizationOptionAlert
         completionHandler:^(BOOL granted, NSError *error) {
             (void)granted;
@@ -38,6 +43,7 @@ void hardline_request_notifications(void) {
 
 void hardline_notify(const char *name, const char *path) {
     @autoreleasepool {
+        hardline_setup_notifications();
         UNMutableNotificationContent *content = [[UNMutableNotificationContent alloc] init];
         content.title = @"Download complete";
         content.body = [NSString stringWithUTF8String:name];

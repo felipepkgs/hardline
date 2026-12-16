@@ -64,7 +64,6 @@ fn main() {
     tauri::Builder::default().plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![snapshot,add,drop_file,action,save_settings,attribution])
         .setup(|app| {
-            platform::setup();
             let data = app.path().app_data_dir()?;
             fs::create_dir_all(&data)?;
             let lock = fs::File::create(data.join("session.lock"))?;

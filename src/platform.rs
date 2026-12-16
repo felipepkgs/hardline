@@ -15,7 +15,6 @@ mod native {
     use std::ffi::{CString, c_char};
     use std::path::PathBuf;
     unsafe extern "C" {
-        fn hardline_setup_notifications();
         fn hardline_request_notifications();
         fn hardline_notify(name: *const c_char, path: *const c_char);
     }
@@ -25,11 +24,6 @@ mod native {
             p.ancestors()
                 .any(|a| a.extension().is_some_and(|e| e == "app"))
         })
-    }
-    pub fn setup() {
-        if bundled() {
-            unsafe { hardline_setup_notifications() };
-        }
     }
     pub fn request() {
         if bundled() {
@@ -46,10 +40,9 @@ mod native {
     }
 }
 #[cfg(target_os = "macos")]
-pub use native::{notify, request, setup};
+pub use native::{notify, request};
 #[cfg(not(target_os = "macos"))]
 pub fn notify(_: String, _: PathBuf) {}
 #[cfg(not(target_os = "macos"))]
-pub fn setup() {}
 #[cfg(not(target_os = "macos"))]
 pub fn request() {}
