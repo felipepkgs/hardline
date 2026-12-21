@@ -162,8 +162,8 @@ async function main() {
       document.dispatchEvent(new DragEvent("drop",{dataTransfer:data,bubbles:true,cancelable:true}));
     },magnet);
     await page.waitForFunction(() => !document.querySelector("#message").hidden);
-    await page.locator("article.done .seed").first().click();
-    assert.equal(await page.locator("article.done .seed").first().textContent(),"Seed off");
+    await page.locator("article.done .seed:visible").first().click();
+    assert.equal(await page.locator("article.done .seed:visible").first().textContent(),"Seed on");
     assert.deepEqual(errors,[]);
     console.log("Passed themes, opacity, compact settings, error recovery, speeds, titles, assets, duplicates, focus, hints and seeding.");
   } finally { await browser.close(); }

@@ -99,7 +99,8 @@ function render(s) {
     }
     row.classList.toggle("done",t.done);
     const img = row.querySelector("img");
-    const src = "icons/" + (icon[t.kind] || icon.Unknown) + ".svg";
+    const iconName = icon[t.kind] || icon.Unknown;
+    const src = "icons/" + (document.body.dataset.theme === "finch" ? "finch-" + iconName : iconName) + ".svg";
     if (img.getAttribute("src") !== src) img.src = src;
     const title = row.querySelector("strong");
     title.textContent = t.name; title.title = t.name; title.setAttribute("aria-label",t.name);
@@ -111,6 +112,7 @@ function render(s) {
     const failed = Boolean(t.error) && t.status !== "Removal pending";
     status.hidden = failed;
     status.textContent = t.status;
+    row.dataset.status = failed ? "failed" : t.done ? "complete" : t.paused ? "paused" : "active";
     const failure = row.querySelector(".failure");
     failure.hidden = !failed;
     failure.querySelector("span").textContent = t.error?.summary || "";
