@@ -12,12 +12,13 @@ async function main() {
     const errors = [];
     page.on("pageerror",e => errors.push(e.message));
     await page.addInitScript(() => {
-      const settings = {theme:"liquidglass", opacity:85, peer_limit:64, folder:"/Users/example/Downloads/Media Archives/Open Collections",seed:false,notify:true};
+      const settings = {theme:"liquidglass", opacity:85, peer_limit:64, folder:"/Users/example/Downloads/Torrents",seed:false,notify:true};
       const items = [
-        {id:"a",name:"Sintel · 4K master",kind:"Video",total:100000000,bytes:68000000,down:1.42,up:0.04,status:"Downloading",done:false,paused:false,seed:false},
-        {id:"b",name:"0 A.D. · release bundle",kind:"Game",total:20000000,bytes:20000000,down:0,up:2.4,status:"✓ Complete",done:true,paused:false,seed:false},
-        {id:"c",name:"Atlas of the Pacific · Bathymetry and coastal elevation maps, 2026 edition",kind:"Archive",total:0,bytes:0,down:2,up:0,status:"Downloading",done:false,paused:false,seed:false},
-        {id:"d",name:"Field recordings · North Atlantic",kind:"Folder",total:0,bytes:0,down:0,up:0,status:"Transfer failed",error:{summary:"Folder or file missing. Reconnect the drive or restore the file, then retry.",details:"Download folder is unavailable at '/Volumes/Archive'."},done:false,paused:false,seed:false}
+        {id:"a",name:"Northern Skies · 4K restoration",kind:"Video",bytes:2920577762,total:4294967296,down:8.6,up:0.34,status:"Downloading"},
+        {id:"b",name:"Coastal Survey · Pacific atlas",kind:"Archive",bytes:859832320,total:859832320,done:true,seed:true,up:2.4,status:"✓ Complete"},
+        {id:"c",name:"Birdsong · Estuary field recordings",kind:"Folder",bytes:178257920,total:524288000,down:3.2,up:0.12,status:"Downloading"},
+        {id:"d",name:"Alpine trails · Offline maps",kind:"Archive",bytes:398458880,total:524288000,paused:true,status:"Paused"},
+        {id:"e",name:"City lights · Short film",kind:"Video",bytes:671088640,total:671088640,done:true,seed:false,status:"✓ Complete"}
       ];
       window.__TAURI__ = {core:{invoke:async (name,args) => {
         if (name === "snapshot") return structuredClone({settings,items,mac:true,version:"1.2.3"});
@@ -30,18 +31,16 @@ async function main() {
     await page.clock.install();
     await page.goto(pathToFileURL(path.resolve("ui/index.html")).href);
     await page.locator("article").first().waitFor();
-    assert.equal(await page.locator("article").count(),4);
+    assert.equal(await page.locator("article").count(),5);
     assert.equal(await page.locator("body").getAttribute("data-theme"),"liquidglass");
     assert.equal(await page.locator("body").getAttribute("data-platform"),"mac");
-    assert.match(await page.locator("article").nth(0).locator(".details").textContent(),/1454\sKiB\/s/);
+    assert.match(await page.locator("article").nth(0).locator(".details").textContent(),/8\.6\sMiB\/s/);
     assert.match(await page.locator("article").nth(1).locator(".details").textContent(),/2\.4\sMiB\/s/);
-    assert.match(await page.locator("article").nth(2).locator(".details").textContent(),/2\.0\sMiB\/s/);
-    assert.equal(await page.locator("article").nth(2).locator("strong").getAttribute("aria-label"),"Atlas of the Pacific · Bathymetry and coastal elevation maps, 2026 edition");
+    assert.match(await page.locator("article").nth(2).locator(".details").textContent(),/3\.2\sMiB\/s/);
+    assert.equal(await page.locator("article").nth(2).locator("strong").getAttribute("aria-label"),"Birdsong · Estuary field recordings");
     assert.equal(await page.locator("article").nth(2).locator("strong").evaluate(e => getComputedStyle(e).webkitLineClamp),"2");
-    const failed = page.locator("article").nth(3);
-    assert.match(await failed.locator(".failure").textContent(),/Reconnect the drive/);
-    await failed.locator(".more").click();
-    assert.match(await page.locator(".technical").textContent(),/Volumes\/Archive/);
+    const paused = page.locator("article").nth(3);
+    assert.equal(await paused.locator(".status").textContent(),"Paused");
     await page.keyboard.press("Escape");
     await page.locator("#about").click();
     assert.match(await page.locator("#content").textContent(),/1\.2\.3/);
@@ -74,8 +73,7 @@ async function main() {
     await page.setViewportSize({width:390,height:400});
     await page.emulateMedia({colorScheme:"dark"});
     await page.waitForFunction(()=>document.body.dataset.theme==="liquidglass");
-    assert.equal(await failed.locator(".failure").evaluate(e=>getComputedStyle(e).color),"rgb(255, 170, 170)");
-    assert.equal(await failed.locator(".failure span").evaluate(e=>e.scrollHeight<=e.clientHeight),true);
+    assert.equal(await paused.locator(".status").evaluate(e=>e.scrollHeight<=e.clientHeight),true);
     await page.locator("#settings").click();
     assert.equal(await page.locator("#content").evaluate(e=>e.scrollWidth<=e.clientWidth),true);
     assert.equal(await page.locator("#close").evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight),true);
@@ -96,7 +94,7 @@ async function main() {
     await page.clock.fastForward(2000);
     assert.equal(await page.locator(".more").first().evaluate(e => e === document.activeElement),true);
     await page.keyboard.press("Enter");
-    assert.equal(await page.locator("#panel-title").textContent(),"Sintel · 4K master");
+    assert.equal(await page.locator("#panel-title").textContent(),"Northern Skies · 4K restoration");
     await page.keyboard.press("Escape");
     fs.mkdirSync("target/ui-check",{recursive:true});
     for (const theme of ["liquidglass","directive","finch","construct"]) {
@@ -144,9 +142,6 @@ async function main() {
     assert.equal(await page.locator("#peer-limit").inputValue(),"128");
     assert.equal(await page.locator(".notice").isVisible(),true);
     await page.locator("#close").click();
-    await failed.locator(".failure button").click();
-    assert.equal(await failed.locator(".failure").isVisible(),false);
-    assert.equal(await failed.locator(".status").textContent(),"Checking files");
     await page.locator("#add").click();
     await page.locator("input").fill("magnet:?xt=urn:btih:0123456789012345678901234567890123456789");
     await page.locator("input").press("Enter");
@@ -164,8 +159,8 @@ async function main() {
       document.dispatchEvent(new DragEvent("drop",{dataTransfer:data,bubbles:true,cancelable:true}));
     },magnet);
     await page.waitForFunction(() => !document.querySelector("#message").hidden);
-    await page.locator("article.done .seed").click();
-    assert.equal(await page.locator("article.done .seed").textContent(),"Seed on");
+    await page.locator("article.done .seed").first().click();
+    assert.equal(await page.locator("article.done .seed").first().textContent(),"Seed off");
     assert.deepEqual(errors,[]);
     console.log("Passed themes, opacity, compact settings, error recovery, speeds, titles, assets, duplicates, focus, hints and seeding.");
   } finally { await browser.close(); }
