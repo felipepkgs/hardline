@@ -78,8 +78,13 @@ pub struct Queue {
 }
 
 fn atomic(path: &Path, bytes: &[u8]) -> Result<()> {
-    let mut tmp =
-        tempfile::NamedTempFile::new_in(path.parent().context("Missing parent directory")?)?;
+    let parent = path.parent().context("Missing parent directory")?;
+    let mut tmp = tempfile::NamedTempFile::new_in(parent).with_context(|| {
+        format!(
+            "The OS refused to open a temporary file in '{}' to save Hardline's queue. Check that the folder is available and the open-file limit has not been reached.",
+            parent.display()
+        )
+    })?;
     tmp.write_all(bytes)?;
     tmp.as_file().sync_all()?;
     tmp.persist(path)?;
@@ -466,8 +471,8 @@ impl Queue {
                 });
                 let status = if e.removing {
                     "Removal pending"
-                } else if error.is_some() {
-                    "Needs attention"
+                } else if let Some(error) = error.as_deref() {
+                    error
                 } else if done {
                     "✓ Complete"
                 } else if e.paused {

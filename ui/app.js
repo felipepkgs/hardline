@@ -91,7 +91,10 @@ function render(s) {
     const downSpeed = !t.done && !t.paused ? " · ↓ " + speed(t.down) : "";
     const upload = t.up > 0 || (t.done && t.seed) ? " · ↑ " + speed(t.up) : "";
     row.querySelector(".details").textContent = t.kind + " · " + transfer + downSpeed + upload;
-    row.querySelector(".status").textContent = t.status;
+    const status = row.querySelector(".status");
+    status.textContent = t.error || t.status;
+    status.title = t.error || t.status;
+    status.classList.toggle("error",Boolean(t.error));
     const percent = t.done ? 100 : t.total ? Math.min(99,Math.floor(100 * t.bytes/t.total)) : 0;
     row.querySelector(".track small").textContent = t.total ? percent + "%" : "—";
     const bar = row.querySelector("progress");

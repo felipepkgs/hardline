@@ -7,6 +7,15 @@ use tokio::{
     time::{sleep, timeout},
 };
 
+#[test]
+fn queue_save_error_mentions_open_file_limits() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let missing = tmp.path().join("unavailable").join("queue.json");
+    let error = atomic(&missing, b"state").err().unwrap();
+    assert!(format!("{error:#}").contains("open-file limit"));
+    Ok(())
+}
+
 async fn local_session(root: &Path, trackers: bool) -> Result<Arc<Session>> {
     fs::create_dir_all(root)?;
     Session::new_with_opts(

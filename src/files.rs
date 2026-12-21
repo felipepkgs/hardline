@@ -53,9 +53,16 @@ pub fn safe_relative(path: &Path) -> Result<()> {
 
 fn checked(root: &Path, relative: &Path, create_dirs: bool) -> Result<PathBuf> {
     safe_relative(relative)?;
+    let canonical = root.canonicalize().with_context(|| {
+        format!(
+            "Download folder is unavailable at '{}'. Reconnect its drive to continue this download.",
+            root.display()
+        )
+    })?;
     ensure!(
-        root.canonicalize()? == root,
-        "The download folder has moved"
+        canonical == root,
+        "Download folder path changed at '{}'. Reconnect the original drive to continue this download.",
+        root.display()
     );
     let mut dir = root.to_owned();
     for part in relative.parent().context("Missing parent")?.iter() {
@@ -77,7 +84,7 @@ impl OwnedFile {
         let full = checked(root, &path, true)?;
         let file = fs::File::create_new(&full).with_context(|| {
             format!(
-                "Cannot reserve {}. Existing files are protected",
+                "Cannot prepare download file '{}'. Check folder permissions and whether the file already exists.",
                 full.display()
             )
         })?;
@@ -88,8 +95,14 @@ impl OwnedFile {
     }
     pub fn verify(&self, root: &Path) -> Result<PathBuf> {
         let path = checked(root, &self.path, false)?;
+        let metadata = fs::symlink_metadata(&path).with_context(|| {
+            format!(
+                "Downloaded file is unavailable at '{}'. Reconnect its drive or restore the file.",
+                path.display()
+            )
+        })?;
         ensure!(
-            identity(&fs::symlink_metadata(&path)?)? == self.identity,
+            identity(&metadata)? == self.identity,
             "File ownership changed"
         );
         Ok(path)
@@ -147,6 +160,16 @@ mod tests {
         fs::write(path, "unrelated")?;
         assert!(owned.verify(&root).is_err());
         assert!(OwnedFile::reserve(&root, "../outside".into()).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn explains_when_download_folder_is_unavailable() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path().canonicalize()?;
+        fs::remove_dir(&root)?;
+        let error = OwnedFile::reserve(&root, "track.mkv".into()).err().unwrap();
+        assert!(format!("{error:#}").contains("Reconnect its drive"));
         Ok(())
     }
 }

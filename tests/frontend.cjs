@@ -16,7 +16,8 @@ async function main() {
       const items = [
         {id:"a",name:"Sintel · 4K master",kind:"Video",total:100000000,bytes:68000000,down:1.42,up:0.04,status:"Downloading",done:false,paused:false,seed:false},
         {id:"b",name:"0 A.D. · release bundle",kind:"Game",total:20000000,bytes:20000000,down:0,up:2.4,status:"✓ Complete",done:true,paused:false,seed:false},
-        {id:"c",name:"A very long torrent title that should be clamped after two lines at narrow widths",kind:"Archive",total:0,bytes:0,down:2,up:0,status:"Downloading",done:false,paused:false,seed:false}
+        {id:"c",name:"A very long torrent title that should be clamped after two lines at narrow widths",kind:"Archive",total:0,bytes:0,down:2,up:0,status:"Downloading",done:false,paused:false,seed:false},
+        {id:"d",name:"Detached volume download",kind:"Folder",total:0,bytes:0,down:0,up:0,status:"Needs attention",error:"Download folder is unavailable at '/Volumes/Archive'. Reconnect its drive to continue this download.",done:false,paused:false,seed:false}
       ];
       window.__TAURI__ = {core:{invoke:async (name,args) => {
         if (name === "snapshot") return structuredClone({settings,items,mac:true});
@@ -29,7 +30,7 @@ async function main() {
     await page.clock.install();
     await page.goto(pathToFileURL(path.resolve("ui/index.html")).href);
     await page.locator("article").first().waitFor();
-    assert.equal(await page.locator("article").count(),3);
+    assert.equal(await page.locator("article").count(),4);
     assert.equal(await page.locator("body").getAttribute("data-theme"),"liquidglass");
     assert.equal(await page.locator("body").getAttribute("data-platform"),"mac");
     assert.match(await page.locator("article").nth(0).locator(".details").textContent(),/1454 KiB\/s/);
@@ -37,6 +38,8 @@ async function main() {
     assert.match(await page.locator("article").nth(2).locator(".details").textContent(),/2\.0 MiB\/s/);
     assert.equal(await page.locator("article").nth(2).locator("strong").getAttribute("aria-label"),"A very long torrent title that should be clamped after two lines at narrow widths");
     assert.equal(await page.locator("article").nth(2).locator("strong").evaluate(e => getComputedStyle(e).webkitLineClamp),"2");
+    assert.match(await page.locator("article").nth(3).locator(".status").textContent(),/Reconnect its drive/);
+    assert.match(await page.locator("article").nth(3).locator(".status").getAttribute("title"),/Download folder is unavailable/);
     const hint = page.locator("#hint span");
     const first = await hint.textContent();
     await page.clock.fastForward(15100);
