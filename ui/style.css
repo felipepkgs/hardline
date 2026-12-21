@@ -66,6 +66,7 @@ body[data-theme=finch] {
 [data-theme=finch] :is(h1,h2) { letter-spacing: .1em; text-transform: uppercase }
 [data-theme=finch] h1 { font-size: 24px }
 [data-theme=finch] :is(button,small,footer,.track,output) { font-size: 14px; letter-spacing: inherit }
+[data-theme=finch] article.done { background: transparent; box-shadow: none }
 body[data-theme=construct] {
   --paper: #020906;
   --ink: #8ee5a4;

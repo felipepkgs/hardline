@@ -107,10 +107,13 @@ async function main() {
           const loaded = await document.fonts.load("400 16px Electrolize");
           const weights = [...document.querySelectorAll("h1, h2, .name strong, .done .status, header button")]
             .map(element => getComputedStyle(element).fontWeight);
-          return {loaded:loaded.length, weights};
+          const done = getComputedStyle(document.querySelector("article.done"));
+          return {loaded:loaded.length, weights, doneBackground:done.backgroundColor, doneShadow:done.boxShadow};
         });
         assert.equal(fonts.loaded,1);
         assert.ok(fonts.weights.every(weight => weight === "400"));
+        assert.equal(fonts.doneBackground,"rgba(0, 0, 0, 0)");
+        assert.equal(fonts.doneShadow,"none");
       }
       for (const width of [900,390]) {
         await page.setViewportSize({width,height:700});
