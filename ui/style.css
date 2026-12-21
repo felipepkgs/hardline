@@ -40,25 +40,27 @@ body {
   filter: grayscale(1) sepia(1) saturate(7) hue-rotate(310deg) brightness(.72);
 }
 body[data-theme=finch] {
-  --paper: #10181e;
-  --ink: #e1e9eb;
-  --accent: #efd278;
+  --paper: #1a1a1a;
+  --ink: #dedede;
+  --accent: #c29a72;
   --on-accent: var(--paper);
-  --done: var(--accent);
-  --error: #ffacac;
-  --rule: #46555e;
+  --done: #71bd83;
+  --error: #e87979;
+  --rule: #525252;
   --face: Electrolize, Menlo, Consolas, sans-serif;
   --mono: var(--face);
   --radius: 9px;
-  background: radial-gradient(ellipse at top left,#253038,transparent 65%),var(--paper);
+  background: var(--paper);
   color-scheme: dark;
   font-size: 16px;
   letter-spacing: .045em;
 }
 [data-theme=finch] button:not(.primary,.danger,#hint,#about,.drop) {
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--ink);
+  border-color: #525252;
 }
+[data-theme=finch] button:not(.primary,.danger,#hint,#about,.drop) { background: #262626 }
+[data-theme=finch] .primary { background: #3a3a3a; color: var(--ink) }
 [data-theme=finch] #hint img { filter: grayscale(1) sepia(1) saturate(3) }
 [data-theme=finch] :is(h1,h2,h3,button,strong,.done .status,.failure,[role=alert]) {
   font-weight: 400;
@@ -67,6 +69,15 @@ body[data-theme=finch] {
 [data-theme=finch] h1 { font-size: 24px }
 [data-theme=finch] :is(button,small,footer,.track,output) { font-size: 14px; letter-spacing: inherit }
 [data-theme=finch] article.done { background: transparent; box-shadow: none }
+[data-theme=finch] .status { font-size: 12px; letter-spacing: .1em; text-transform: uppercase }
+[data-theme=finch] progress { height: 4px; accent-color: var(--accent) }
+[data-theme=finch] article { border-bottom-style: dotted; border-color: #525252 }
+[data-theme=finch] article[data-status=active] .status { color: #f7ca03 }
+[data-theme=finch] article[data-status=complete] .status { color: var(--done) }
+[data-theme=finch] article[data-status=paused] .status { color: #9aa4ac }
+[data-theme=finch] article[data-status=failed] .failure { color: var(--error) }
+[data-theme=finch] progress::-webkit-progress-value { background: #f7ca03 }
+[data-theme=finch] .done progress::-webkit-progress-value { background: var(--done) }
 body[data-theme=construct] {
   --paper: #020906;
   --ink: #8ee5a4;
