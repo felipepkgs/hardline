@@ -4,7 +4,9 @@ mod platform;
 mod queue;
 mod webview2;
 
-use queue::{Queue, Settings, Snapshot};
+#[cfg(target_os = "macos")]
+use queue::Theme;
+use queue::{DEFAULT_PEER_LIMIT, Queue, Settings, Snapshot};
 use std::{fs, io::Write, sync::Arc, time::Duration};
 use tauri::{Manager, State};
 
@@ -47,8 +49,35 @@ async fn action(q: AppQueue<'_>, id: String, action: String) -> Result<(), Strin
         .map_err(|e| format!("{e:#}"))
 }
 #[tauri::command]
-async fn save_settings(q: AppQueue<'_>, settings: Settings) -> Result<(), String> {
-    q.settings(settings).await.map_err(|e| format!("{e:#}"))
+async fn save_settings(
+    app: tauri::AppHandle,
+    q: AppQueue<'_>,
+    settings: Settings,
+) -> Result<(), String> {
+    let theme = settings.theme;
+    q.settings(settings).await.map_err(|e| format!("{e:#}"))?;
+    #[cfg(target_os = "macos")]
+    if let Some(window) = app.get_webview_window("main") {
+        apply_window_theme(&window, theme).map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, theme);
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn apply_window_theme(window: &tauri::WebviewWindow, theme: Theme) -> tauri::Result<()> {
+    use tauri::{
+        utils::config::WindowEffectsConfig,
+        window::{Effect, EffectState},
+    };
+    window.set_effects((theme == Theme::LiquidGlass).then(|| WindowEffectsConfig {
+        effects: vec![Effect::LiquidGlassRegular, Effect::HudWindow],
+        state: Some(EffectState::Active),
+        radius: Some(18.0),
+        color: None,
+        interactive: false,
+    }))
 }
 #[tauri::command]
 fn attribution() -> Result<(), String> {
@@ -73,12 +102,18 @@ fn main() {
             let queue = tauri::async_runtime::block_on(async {
                 let opts = librqbit::SessionOptions {
                     listen: Some(Default::default()),
+                    peer_limit: Some(DEFAULT_PEER_LIMIT),
                     dht: Some(librqbit::DhtSessionConfig { persistence: None, ..Default::default() }),
                     ..Default::default()
                 };
                 let session = librqbit::Session::new_with_opts(folder.clone(), opts).await?;
                 Queue::open(data, folder, session).await
             })?;
+            #[cfg(target_os = "macos")]
+            if let Some(window) = app.get_webview_window("main") {
+                let theme = tauri::async_runtime::block_on(queue.snapshot()).settings.theme;
+                apply_window_theme(&window, theme)?;
+            }
             app.manage(queue.clone());
             tauri::async_runtime::spawn(async move {
                 loop {

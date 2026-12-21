@@ -109,6 +109,10 @@ async fn loopback_transfer_restore_upload_and_removal() -> Result<()> {
     let mut settings = q.snapshot().await.settings;
     assert!(!settings.seed && settings.notify);
     settings.notify = false;
+    let mut invalid = settings.clone();
+    invalid.peer_limit = 100;
+    assert!(q.settings(invalid).await.is_err());
+    settings.peer_limit = 128;
     q.settings(settings.clone()).await?;
     q.add(torrents[0].as_magnet().to_string()).await?;
     q.action(ids[0].clone(), "pause").await?;
@@ -120,7 +124,13 @@ async fn loopback_transfer_restore_upload_and_removal() -> Result<()> {
     settings.folder = second.clone();
     q.settings(settings).await?;
     q.add(file.to_string_lossy().into()).await?;
-    assert!(q.add(torrents[1].as_magnet().to_string()).await.is_err());
+    assert_eq!(
+        q.add(torrents[1].as_magnet().to_string())
+            .await
+            .unwrap_err()
+            .to_string(),
+        "Already downloading this"
+    );
     fs::remove_file(file)?;
     finish(&q).await?;
     assert_eq!(fs::read(dest.join("first.zip"))?, vec![71; 256 * 1024]);
@@ -171,6 +181,53 @@ async fn loopback_transfer_restore_upload_and_removal() -> Result<()> {
     assert_eq!(fs::read(second.join("neighbor"))?, b"keep");
     assert!(q.snapshot().await.items.is_empty());
     peer.stop().await;
+    q.session.stop().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn migrates_saved_settings_to_liquid_glass_and_64_peers() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let data = tmp.path().join("state");
+    let folder = tmp.path().join("downloads");
+    fs::create_dir_all(&data)?;
+    fs::create_dir_all(&folder)?;
+    let old = serde_json::json!({
+        "version": 1,
+        "settings": {
+            "folder": folder.clone(),
+            "theme": "finch",
+            "seed": true,
+            "notify": false
+        },
+        "items": [{
+            "id": "saved-item",
+            "magnet": null,
+            "name": "Saved torrent",
+            "root": folder.clone(),
+            "output": null,
+            "files": [],
+            "kind": "Archive",
+            "seed": false,
+            "paused": true,
+            "completed": false,
+            "removing": true
+        }]
+    });
+    fs::write(data.join("queue.json"), serde_json::to_vec(&old)?)?;
+
+    let session = local_session(&folder, false).await?;
+    let q = Queue::open(data.clone(), folder, session).await?;
+    let settings = q.snapshot().await.settings;
+    assert_eq!(settings.theme, Theme::LiquidGlass);
+    assert_eq!(settings.peer_limit, DEFAULT_PEER_LIMIT);
+    assert!(settings.seed);
+    assert!(!settings.notify);
+    assert_eq!(q.snapshot().await.items.len(), 1);
+    assert_eq!(
+        serde_json::from_slice::<Store>(&fs::read(data.join("queue.json"))?)?.version,
+        2
+    );
     q.session.stop().await;
     Ok(())
 }

@@ -16,6 +16,14 @@ const hints = () => [
 
 function errorMessage(err) {
   const message = String(err);
+  if (message.includes("Already downloading this")) {
+    if (panel.open) panel.close();
+    $("#message").textContent = "Already downloading this";
+    $("#message").hidden = false;
+    clearTimeout(messageTimer);
+    messageTimer = setTimeout(() => $("#message").hidden = true, 8000);
+    return;
+  }
   if (panel.open) {
     let p = content.querySelector('[role="alert"]');
     if (!p) { p = document.createElement("p"); p.setAttribute("role","alert"); content.append(p); }
@@ -46,9 +54,13 @@ function bytes(n) {
   while (n >= 1024 && i < 4) { n /= 1024; i++; }
   return (i === 0 ? n : n.toFixed(1)) + " " + ["B","KiB","MiB","GiB","TiB"][i];
 }
+function speed(n) {
+  return n >= 2 ? n.toFixed(1) + " MiB/s" : Math.round(n * 1024) + " KiB/s";
+}
 function render(s) {
   current = s;
   document.body.dataset.theme = s.settings.theme;
+  document.body.dataset.platform = s.mac ? "mac" : "other";
   $("#folder").textContent = s.settings.folder;
   $("#shortcut").textContent = "or paste a magnet with " + (s.mac ? "⌘V" : "Ctrl+V");
   $("#hint span").textContent = hints()[hintIndex];
@@ -73,11 +85,12 @@ function render(s) {
     const img = row.querySelector("img");
     const src = "icons/" + (icon[t.kind] || icon.Unknown) + ".svg";
     if (img.getAttribute("src") !== src) img.src = src;
-    row.querySelector("strong").textContent = t.name;
+    const title = row.querySelector("strong");
+    title.textContent = t.name; title.title = t.name; title.setAttribute("aria-label",t.name);
     const transfer = t.total ? bytes(t.bytes) + " / " + bytes(t.total) : "Size pending";
-    const speed = !t.done && !t.paused ? " · ↓ " + bytes(t.down * 1024 * 1024) + "/s" : "";
-    const upload = t.up > 0 || (t.done && t.seed) ? " · ↑ " + bytes(t.up * 1024 * 1024) + "/s" : "";
-    row.querySelector(".details").textContent = t.kind + " · " + transfer + speed + upload;
+    const downSpeed = !t.done && !t.paused ? " · ↓ " + speed(t.down) : "";
+    const upload = t.up > 0 || (t.done && t.seed) ? " · ↑ " + speed(t.up) : "";
+    row.querySelector(".details").textContent = t.kind + " · " + transfer + downSpeed + upload;
     row.querySelector(".status").textContent = t.status;
     const percent = t.done ? 100 : t.total ? Math.min(99,Math.floor(100 * t.bytes/t.total)) : 0;
     row.querySelector(".track small").textContent = t.total ? percent + "%" : "—";
@@ -134,8 +147,9 @@ function settings() {
   if (!current) return;
   const draft = {...current.settings};
   dialog("Settings");
-  content.innerHTML = '<label>Theme<select><option value="directive">Directive</option><option value="finch">Finch</option><option value="construct">Construct</option></select></label><p>Download folder</p><p id="chosen"></p>';
-  const select = content.querySelector("select"); select.value = draft.theme;
+  content.innerHTML = '<label>Theme<select id="theme"><option value="liquidglass">Liquid Glass</option><option value="directive">Directive</option><option value="finch">Finch</option><option value="construct">Construct</option></select></label><label>Maximum peers per torrent<select id="peer-limit"><option value="64">64 (recommended)</option><option value="128">128 (dangerous)</option></select></label><p class="notice">128 peers per torrent can increase file-descriptor use. With multiple active downloads, your OS may refuse new file or socket opens, causing queue saves or new downloads to fail. The cause of “Too many open files” can also be elsewhere.</p><p>Download folder</p><p id="chosen"></p>';
+  const select = content.querySelector("#theme"), peerLimit = content.querySelector("#peer-limit");
+  select.value = draft.theme; peerLimit.value = String(draft.peer_limit);
   $("#chosen").textContent = draft.folder;
   button("Choose folder…",async () => {
     const path = await window.__TAURI__.dialog.open({directory:true});
@@ -147,7 +161,8 @@ function settings() {
     el.append(input," " + label); content.append(el);
   }
   button("Save",async () => {
-    draft.theme = select.value; await invoke("save_settings",{settings:draft}); panel.close(); await refresh();
+    draft.theme = select.value; draft.peer_limit = Number(peerLimit.value);
+    await invoke("save_settings",{settings:draft}); panel.close(); await refresh();
   }).className = "primary";
 }
 function scheduleHint() {

@@ -17,13 +17,16 @@ use std::{
 };
 use tokio::sync::Mutex;
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Theme {
     Directive,
     Finch,
     Construct,
+    LiquidGlass,
 }
+
+pub const DEFAULT_PEER_LIMIT: usize = 64;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Settings {
@@ -31,6 +34,12 @@ pub struct Settings {
     pub theme: Theme,
     pub seed: bool,
     pub notify: bool,
+    #[serde(default = "default_peer_limit")]
+    pub peer_limit: usize,
+}
+
+fn default_peer_limit() -> usize {
+    DEFAULT_PEER_LIMIT
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -95,7 +104,7 @@ pub struct Row {
 
 #[derive(Serialize)]
 pub struct Snapshot {
-    settings: Settings,
+    pub settings: Settings,
     items: Vec<Row>,
     mac: bool,
 }
@@ -103,21 +112,28 @@ pub struct Snapshot {
 impl Queue {
     pub async fn open(data: PathBuf, folder: PathBuf, session: Arc<Session>) -> Result<Arc<Self>> {
         fs::create_dir_all(&data)?;
-        let store: Store = match fs::read(data.join("queue.json")) {
+        let mut store: Store = match fs::read(data.join("queue.json")) {
             Ok(bytes) => serde_json::from_slice(&bytes).context("Cannot read the saved queue")?,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Store {
-                version: 1,
+                version: 2,
                 settings: Settings {
                     folder,
-                    theme: Theme::Directive,
+                    theme: Theme::LiquidGlass,
                     seed: false,
                     notify: true,
+                    peer_limit: DEFAULT_PEER_LIMIT,
                 },
                 items: vec![],
             },
             Err(e) => return Err(e.into()),
         };
-        ensure!(store.version == 1, "Unsupported queue version");
+        if store.version == 1 {
+            store.version = 2;
+            store.settings.theme = Theme::LiquidGlass;
+            store.settings.peer_limit = DEFAULT_PEER_LIMIT;
+            atomic(&data.join("queue.json"), &serde_json::to_vec(&store)?)?;
+        }
+        ensure!(store.version == 2, "Unsupported queue version");
         let ids = store
             .items
             .iter()
@@ -149,6 +165,10 @@ impl Queue {
 
     pub async fn settings(&self, mut settings: Settings) -> Result<()> {
         let mut s = self.state.lock().await;
+        ensure!(
+            matches!(settings.peer_limit, 64 | 128),
+            "Choose a peer limit of 64 or 128"
+        );
         if settings.folder != s.store.settings.folder {
             ensure!(
                 settings.folder.is_absolute() && settings.folder.is_dir(),
@@ -208,7 +228,7 @@ impl Queue {
         let mut s = self.state.lock().await;
         ensure!(
             !s.store.items.iter().any(|e| e.id == id),
-            "Already in the queue"
+            "Already downloading this"
         );
         let mut next = s.store.clone();
         fs::create_dir_all(&next.settings.folder)?;
@@ -262,16 +282,18 @@ impl Queue {
     }
 
     async fn attach(&self, id: &str) -> Result<()> {
-        let entry = self
-            .state
-            .lock()
-            .await
-            .store
-            .items
-            .iter()
-            .find(|e| e.id == id)
-            .cloned()
-            .context("Removed")?;
+        let (entry, peer_limit) = {
+            let s = self.state.lock().await;
+            (
+                s.store
+                    .items
+                    .iter()
+                    .find(|e| e.id == id)
+                    .cloned()
+                    .context("Removed")?,
+                s.store.settings.peer_limit,
+            )
+        };
         if entry.removing {
             return Ok(());
         }
@@ -363,6 +385,7 @@ impl Queue {
         let opts = AddTorrentOptions {
             paused: true,
             overwrite: true,
+            peer_limit: Some(peer_limit),
             output_folder: Some(
                 dest.to_str()
                     .context("Invalid destination encoding")?
