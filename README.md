@@ -39,7 +39,7 @@ cargo clippy --all-targets -- -D warnings
 npx --yes @tauri-apps/cli@2 build --bundles app
 ```
 
-The release app is written to `target/release/bundle/macos/Hardline.app`. The verified arm64 build on macOS 27.3 was 16.86 MiB. It uses ad-hoc signing. Apple notarization requires Developer ID credentials and was not run.
+The release app is written to `target/release/bundle/macos/Hardline.app`. It uses ad-hoc signing. Apple notarization requires Developer ID credentials and was not run.
 
 For frontend checks, install the local test tools and run:
 
@@ -62,9 +62,9 @@ The browser check needs Google Chrome installed. It exercises the rendered UI wi
 
 ## Screenshots
 
-The [screenshot gallery](docs/screenshots/README.md) includes the Directive, Finch, and Construct themes. The queue items and download folder shown are sample data.
+The [screenshot gallery](docs/screenshots/README.md) includes Liquid Glass, Directive, Finch, Construct and Settings. The queue items and download folder shown are sample data.
 
-![Hardline desktop queue in the default Directive theme](docs/screenshots/directive-desktop.png)
+![Hardline desktop queue in the default Liquid Glass theme](docs/screenshots/liquidglass-desktop.png)
 
 ## Verification
 

@@ -8,7 +8,11 @@ Keep generated builds, tooling and test captures under ignored target/. For a st
 
 ## Current work
 
-- Review branch `review/hardline-quality`. Improve transfer recovery, error reporting, queue locking, Settings, opacity and desktop themes. Refresh fixture screenshots and validate locally.
+- Local branch `review/hardline-quality` includes structured errors, inline Retry, shorter state lock holds, theme tokens, wider Settings, and a 60–100% Liquid Glass opacity control (85% default).
+- Local checks passed: seven Rust tests including a missing-folder restore and retry, Clippy with warnings denied, formatting, two version script tests, frontend fixtures across four themes and two sizes, and diff whitespace checks.
+- Standalone preview: `target/release/bundle/macos/Hardline Preview.app` (arm64, 16.95 MiB, ad-hoc signature verified). Its queue and preferences use `dev.hardline.preview`. The default download destination is still ~/Downloads/Torrents. Native appearance and launch are pending manual review.
+- Rebuild locally with `target/qa/node_modules/.bin/tauri build --bundles app --config '{"productName":"Hardline Preview","identifier":"dev.hardline.preview"}' -- --locked --offline` after installing README prerequisites and caching dependencies.
+- Keep the local guidance files AGENTS.md and DESIGN.md unstaged.
 - Windows runtime, native notification clicks and external drive recovery require platform testing.
 
 ## Architecture and decisions
