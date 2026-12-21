@@ -11,8 +11,8 @@ Read this file and HARDLINE.md, then run `git status --short`, `git log -4 --one
 - Speeds switch to one-decimal MiB/s at 2 MiB/s. Queue titles clamp to two lines with full names available to accessibility and torrent actions. Duplicate info hashes show “Already downloading this” as a toast from add, paste and drop.
 - Torrent failures now appear directly in queue rows. Missing download folders and queue-save file-open failures include actionable context, while the actions dialog retains full error details.
 - `cargo fmt --check`, `cargo test --locked` (7 passed), `cargo clippy --locked --all-targets -- -D warnings`, `node tests/frontend.cjs`, and `git diff --check` passed. The macOS arm64 app build succeeded (16.89 MiB); native Liquid Glass and Settings were visually checked using a separate `dev.hardline.preview` bundle so the installed app and its session lock stayed untouched.
-- Commit `2ab1179` contains the theme/peer/speed/title/duplicate changes; commit `708fbcd` adds actionable errors. The previous release workflow run `50709136199` was canceled before publication after auto-bumping `main` to v0.1.3. Push the current error-message commit to trigger a complete v0.1.3 release.
-- The Homebrew tap is still v0.1.2. After v0.1.3 publishes, update its Cask SHA manually (the release workflow has no `HOMEBREW_TAP_TOKEN`) and audit it. Do not replace/quit the user’s already-running `/Applications/Hardline.app` during local verification.
+- Commit `2ab1179` contains the theme/peer/speed/title/duplicate changes; commit `2f26756` adds actionable errors. Release run `50711095496` succeeded and published v0.1.3 for macOS and Windows.
+- Homebrew tap commit `f03e0ac` updates the Cask to v0.1.3 with the verified macOS asset SHA. `brew audit --cask --strict --online felipepkgs/hardline/hardline` and `brew fetch --cask --force felipepkgs/hardline/hardline` passed. Do not replace/quit the user’s already-running `/Applications/Hardline.app` during local verification.
 - User-provided untracked `AGENTS.md` and `DESIGN.md` must remain unstaged.
 
 ## Release delivery progress (2026-11-30)
