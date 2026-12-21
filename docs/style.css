@@ -71,8 +71,8 @@ p,small,footer span { color: var(--muted) }
   display: block;
   width: min(85%,880px);
   margin: auto;
-  overflow: visible;
-  border-radius: 0;
+  overflow: hidden;
+  border-radius: clamp(10px, 2vw, 20px);
   background: transparent;
   box-shadow: none;
 }
