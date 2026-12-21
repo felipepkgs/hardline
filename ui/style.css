@@ -29,8 +29,8 @@ body {
 
 /* Themes */
 @font-face {
-  font-family: Tiny5;
-  src: url("fonts/tiny5.ttf") format("truetype");
+  font-family: Electrolize;
+  src: url("fonts/electrolize.ttf") format("truetype");
   font-style: normal;
   font-weight: 400;
 }
@@ -47,7 +47,7 @@ body[data-theme=finch] {
   --done: var(--accent);
   --error: #ffacac;
   --rule: #46555e;
-  --face: Tiny5, Menlo, Consolas, monospace;
+  --face: Electrolize, Menlo, Consolas, sans-serif;
   --mono: var(--face);
   --radius: 9px;
   background: radial-gradient(ellipse at top left,#253038,transparent 65%),var(--paper);

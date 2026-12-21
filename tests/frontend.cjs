@@ -106,7 +106,7 @@ async function main() {
       assert.equal(await page.locator("body").getAttribute("data-theme"),theme);
       if (theme === "finch") {
         const fonts = await page.evaluate(async () => {
-          const loaded = await document.fonts.load("400 16px Tiny5");
+          const loaded = await document.fonts.load("400 16px Electrolize");
           const weights = [...document.querySelectorAll("h1, h2, .name strong, .done .status, header button")]
             .map(element => getComputedStyle(element).fontWeight);
           return {loaded:loaded.length, weights};
