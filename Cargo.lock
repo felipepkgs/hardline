@@ -1930,7 +1930,7 @@ dependencies = [
 
 [[package]]
 name = "hardline"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "anyhow",
  "cc",
