@@ -28,15 +28,14 @@ header,footer{width:min(900px,92vw)}.section{border:0;padding:0}.section h1{font
 .matrix .row { padding-inline-start: clamp(16px, 2.5vw, 24px); }
 </style>
 <body><header><nav aria-label="Interface"><button data-view="samaritan">Directive</button><button data-view="machine">Finch</button><button data-view="matrix">Construct</button></nav><div><button id="settings">Settings</button> <button id="about">About</button></div></header><main id="screen"></main><footer><span id="destination"></span></footer><dialog id="panel"></dialog><input id="file" type="file" accept=".torrent" hidden><div hidden role="status" class="toast" id="notice"></div>
+<script src="tests/fixtures/demo-queue.js"></script>
 <script>
 const $=s=>document.querySelector(s), panel=$('#panel');
-let view='samaritan',folder='~/Downloads/Torrents',seed=false,notify=true,timer;
-let items=[
- {name:'Sintel · 4K master',kind:'Video',pct:68,size:'3.1 GB',id:1},
- {name:'0 A.D. · release bundle',kind:'Game',pct:100,size:'1.4 GB',id:2},
- {name:'Open textures.zip',kind:'Archive',pct:100,size:'820 MB',id:3},
- {name:'Field recordings',kind:'Folder',pct:31,size:'460 MB',id:4,paused:true}
-];
+let view='samaritan',folder=hardlineDemo.folder,seed=false,notify=true,timer;
+let items=hardlineDemo.items.map((item,index)=>({
+ ...item, id:index+1, pct:Math.round(item.bytes/item.total*100),
+ size:item.total>=1073741824 ? (item.total/1073741824).toFixed(1)+' GiB' : (item.total/1048576).toFixed(1)+' MiB'
+}));
 const icons={
  Video:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>',
  Game:'<path d="M7 7h10q3 0 4 7t-4 4l-2-2H9l-2 2q-5 3-4-4t4-7zM7 10v5m-2-2.5h4m6-1h1m2 2h1"/>',

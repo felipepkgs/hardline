@@ -64,7 +64,7 @@ The browser check needs Google Chrome installed. It exercises the rendered UI wi
 
 The [screenshot gallery](docs/screenshots/README.md) includes Liquid Glass, Directive, Finch, Construct and Settings. The queue items and download folder shown are sample data.
 
-![Hardline desktop queue in the default Liquid Glass theme](docs/screenshots/liquidglass-desktop.png)
+![Hardline desktop queue in the default Liquid Glass theme](docs/screenshots/hardline-glass-golden-gate.png)
 
 ## Verification
 
