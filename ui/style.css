@@ -28,6 +28,13 @@ body {
 }
 
 /* Themes */
+@font-face {
+  font-family: Electrolize;
+  src: url("fonts/electrolize.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+}
+
 [data-theme=directive] .primary { background: var(--ink) }
 [data-theme=directive] :is(.payload,#hint img) {
   filter: grayscale(1) sepia(1) saturate(7) hue-rotate(310deg) brightness(.72);
@@ -40,16 +47,25 @@ body[data-theme=finch] {
   --done: var(--accent);
   --error: #ffacac;
   --rule: #46555e;
-  --face: Futura, "Avenir Next", "Segoe UI", sans-serif;
+  --face: Electrolize, Menlo, Consolas, sans-serif;
+  --mono: var(--face);
   --radius: 9px;
   background: radial-gradient(ellipse at top left,#253038,transparent 65%),var(--paper);
   color-scheme: dark;
+  font-size: 16px;
+  letter-spacing: .045em;
 }
 [data-theme=finch] button:not(.primary,.danger,#hint,#about,.drop) {
   color: var(--accent);
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);
 }
 [data-theme=finch] #hint img { filter: grayscale(1) sepia(1) saturate(3) }
+[data-theme=finch] :is(h1,h2,h3,button,strong,.done .status,.failure,[role=alert]) {
+  font-weight: 400;
+}
+[data-theme=finch] :is(h1,h2) { letter-spacing: .1em; text-transform: uppercase }
+[data-theme=finch] h1 { font-size: 24px }
+[data-theme=finch] :is(button,small,footer,.track,output) { font-size: 14px; letter-spacing: inherit }
 body[data-theme=construct] {
   --paper: #020906;
   --ink: #8ee5a4;
@@ -266,6 +282,8 @@ dialog.settings { width: min(640px,94vw) }
   header { gap: 4px }
   h1 { font-size: 18px }
   header button { padding: 7px; font-size: 12px }
+  [data-theme=finch] h1 { font-size: 18px }
+  [data-theme=finch] header button { font-size: 12px }
   .drop small { display: block; margin: 3px 0 0 }
   article { grid-template-columns: 20px minmax(0,1fr) 68px 32px; gap: 7px }
   .payload { width: 20px }

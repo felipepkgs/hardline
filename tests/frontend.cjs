@@ -104,6 +104,16 @@ async function main() {
       await page.locator("#theme").selectOption(theme);
       await page.getByRole("button",{name:"Save",exact:true}).click();
       assert.equal(await page.locator("body").getAttribute("data-theme"),theme);
+      if (theme === "finch") {
+        const fonts = await page.evaluate(async () => {
+          const loaded = await document.fonts.load("400 16px Electrolize");
+          const weights = [...document.querySelectorAll("h1, h2, .name strong, .done .status, header button")]
+            .map(element => getComputedStyle(element).fontWeight);
+          return {loaded:loaded.length, weights};
+        });
+        assert.equal(fonts.loaded,1);
+        assert.ok(fonts.weights.every(weight => weight === "400"));
+      }
       for (const width of [900,390]) {
         await page.setViewportSize({width,height:700});
         await page.evaluate(() => scrollTo(0,0));
