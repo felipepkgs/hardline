@@ -8,15 +8,11 @@ for (const button of views) {
     const view = button.dataset.view;
     for (const other of views) other.setAttribute("aria-pressed", String(button === other));
     frame.dataset.view = view;
-    frame.href = view === "liquidglass"
-      ? "screenshots/hardline-native-liquidglass.png"
-      : "screenshots/hardline-current-" + view + ".png";
+    frame.href = "screenshots/" + (view === "liquidglass" ? "liquidglass-desktop" : "hardline-current-" + view) + ".png";
     screenshot.src = frame.href;
     screenshot.alt = view === "settings"
       ? "Settings with background opacity and the warning for 128 peers"
-      : view === "liquidglass"
-        ? "Native macOS Liquid Glass window over the Golden Gate wallpaper with a fictional queue"
-        : "Hardline in " + button.textContent + " with four sample torrents";
+      : "Hardline in " + button.textContent + " with fictional transfers showing speed and progress";
   });
 }
 
@@ -43,7 +39,7 @@ copy.addEventListener("click", async () => {
   reset = setTimeout(() => copy.textContent = "Copy", 1800);
 });
 
-const bar = document.querySelector(".track b");
+const bar = document.querySelector(".transfer-progress b");
 const percent = document.querySelector("#percent");
 const bytes = document.querySelector("#bytes");
 let progress = 68;
