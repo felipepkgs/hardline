@@ -1,29 +1,52 @@
 "use strict";
-const copyButton = document.querySelector(".copy");
-copyButton?.addEventListener("click", async () => {
-  const commands = "brew install --cask felipepkgs/hardline/hardline";
+
+const frame = document.querySelector(".window");
+const screenshot = frame.querySelector("img");
+const views = document.querySelectorAll(".views button");
+for (const button of views) {
+  button.addEventListener("click", () => {
+    const view = button.dataset.view;
+    for (const other of views) other.setAttribute("aria-pressed", String(button === other));
+    frame.dataset.view = view;
+    frame.href = "screenshots/hardline-current-" + view + ".png";
+    screenshot.src = frame.href;
+    screenshot.alt = view === "settings"
+      ? "Settings with background opacity and the warning for 128 peers"
+      : "Hardline in " + button.textContent + " with four sample torrents";
+  });
+}
+
+const windows = document.querySelector("#windows");
+function revealWindows() {
+  if (location.hash === "#windows") windows.open = true;
+}
+window.addEventListener("hashchange", revealWindows);
+document.querySelector('a[href="#windows"]').addEventListener("click", () => windows.open = true);
+revealWindows();
+
+const copy = document.querySelector(".copy");
+const command = document.querySelector(".command code");
+let reset;
+copy.addEventListener("click", async () => {
   try {
-    await navigator.clipboard.writeText(commands);
-    copyButton.textContent = "Copied";
-    setTimeout(() => copyButton.textContent = "Copy", 1800);
+    await navigator.clipboard.writeText(command.textContent);
+    copy.textContent = "Copied";
   } catch {
-    copyButton.textContent = "Select commands";
-    const selection = window.getSelection();
-    const range = document.createRange();
-    range.selectNodeContents(document.querySelector(".command code"));
-    selection.removeAllRanges();
-    selection.addRange(range);
+    window.getSelection().selectAllChildren(command);
+    copy.textContent = "Selected";
   }
+  clearTimeout(reset);
+  reset = setTimeout(() => copy.textContent = "Copy", 1800);
 });
 
-const preview = document.querySelector(".preview");
-const progressFill = preview?.querySelector(".torrent:not(.complete) .progress b");
-const progressValue = preview?.querySelector(".torrent:not(.complete) .progress-value");
+const bar = document.querySelector(".track b");
+const percent = document.querySelector("#percent");
+const bytes = document.querySelector("#bytes");
 let progress = 68;
-
-window.setInterval(() => {
-  if (!progressFill || !progressValue) return;
-  progress = progress >= 99 ? 68 : Math.min(99, progress + 0.5);
-  progressFill.style.width = `${progress}%`;
-  progressValue.textContent = `${progress.toFixed(1)}%`;
+setInterval(() => {
+  progress = progress >= 99 ? 68 : progress + 0.5;
+  bar.style.transitionDuration = progress === 68 ? "0s" : "";
+  bar.style.width = progress + "%";
+  percent.textContent = progress.toFixed(1) + "%";
+  bytes.textContent = (95.4 * progress / 100).toFixed(1) + " MiB / 95.4 MiB";
 }, 500);

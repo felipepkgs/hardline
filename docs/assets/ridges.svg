@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 740" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#fffaf4"/>
+      <stop offset=".37" stop-color="#ffdfbd"/>
+      <stop offset=".74" stop-color="#ff9672"/>
+    </linearGradient>
+    <linearGradient id="near" x2="0" y2="1">
+      <stop stop-color="#b42e38"/>
+      <stop offset="1" stop-color="#511b32"/>
+    </linearGradient>
+    <filter id="paper">
+      <feTurbulence type="fractalNoise" baseFrequency=".54" numOctaves="3" stitchTiles="stitch"/>
+    </filter>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1600v740H0z"/>
+  <circle cx="1360" cy="211" r="83" fill="#fff7d9"/>
+  <path fill="#ffbe93" d="M0 128l115 55 69-10 85 39 57 3 190 78 473 1 152-64 88 5 115-31 27 7 62-30 56-3 111-57v619H0Z"/>
+  <path fill="#fa926f" d="M0 193l96 10 108 54 72-4 113 49 186 43 378-3 198-48 88-26 40 2 142-45 79 12 100-33v536H0Z"/>
+  <path fill="#ec6553" d="M0 329l127-58 56 12 41-4 174 51 123 56 661-20 102-40 64 6 170-60 82-7v475H0Z"/>
+  <path fill="#d74442" d="M0 324l95 15 85 41 74 4 122 44 823 2 171-59 78-4 152-40v413H0Z"/>
+  <path fill="url(#near)" d="M0 464l78-44 83-17 39 4 184 77 743-6 97-19 126-52 43-8 94 20 113 40v281H0Z"/>
+  <path fill="#691d34" d="M0 455q150 28 299 108l186 31 584-7 198-39 175-66 158-35v293H0Z"/>
+  <path fill="#39182c" d="M0 630l130-61 85-19 196 64 242 37 550-45 211-76 62-4 124 17v197H0Z"/>
+  <path filter="url(#paper)" opacity=".13" style="mix-blend-mode:multiply" d="M0 0h1600v740H0z"/>
+</svg>
