@@ -8,24 +8,33 @@ use tokio::{
 };
 
 #[test]
-fn queue_save_error_mentions_open_file_limits() -> Result<()> {
+fn queue_save_error_does_not_blame_file_limits_for_missing_folder() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let missing = tmp.path().join("unavailable").join("queue.json");
-    let error = atomic(&missing, b"state").err().unwrap();
-    assert!(format!("{error:#}").contains("open-file limit"));
+    let issue = explain_error(&atomic(&missing, b"state").unwrap_err());
+    assert!(issue.details.contains("unavailable"));
+    assert!(!issue.details.contains("open-file limit"));
     Ok(())
 }
 
 #[test]
 fn explains_common_torrent_failures() {
-    let root = Path::new("/Volumes/Archive");
-    let open_files = explain_error("Too many open files (os error 24)", root);
-    assert!(open_files.contains("OS reached its open-file limit"));
-    assert!(open_files.contains("reduce active torrents"));
-
-    let detached = explain_error("No such file or directory (os error 2)", root);
-    assert!(detached.contains("/Volumes/Archive"));
-    assert!(detached.contains("Reconnect its drive"));
+    #[cfg(unix)]
+    assert!(
+        explain_error(&std::io::Error::from_raw_os_error(24).into())
+            .summary
+            .contains("peer limit")
+    );
+    for (kind, expected) in [
+        (std::io::ErrorKind::NotFound, "Reconnect"),
+        (std::io::ErrorKind::PermissionDenied, "Access denied"),
+        (std::io::ErrorKind::StorageFull, "Disk full"),
+    ] {
+        let error = anyhow::Error::new(std::io::Error::from(kind)).context("test path");
+        let issue = explain_error(&error);
+        assert!(issue.summary.contains(expected));
+        assert!(issue.details.contains("test path"));
+    }
 }
 
 async fn local_session(root: &Path, trackers: bool) -> Result<Arc<Session>> {
@@ -133,6 +142,12 @@ async fn loopback_transfer_restore_upload_and_removal() -> Result<()> {
     let mut invalid = settings.clone();
     invalid.peer_limit = 100;
     assert!(q.settings(invalid).await.is_err());
+    for opacity in [59, 101] {
+        let mut invalid = settings.clone();
+        invalid.opacity = opacity;
+        assert!(q.settings(invalid).await.is_err());
+    }
+    settings.opacity = 93;
     settings.peer_limit = 128;
     q.settings(settings.clone()).await?;
     q.add(torrents[0].as_magnet().to_string()).await?;
@@ -146,11 +161,8 @@ async fn loopback_transfer_restore_upload_and_removal() -> Result<()> {
     q.settings(settings).await?;
     q.add(file.to_string_lossy().into()).await?;
     assert_eq!(
-        q.add(torrents[1].as_magnet().to_string())
-            .await
-            .unwrap_err()
-            .to_string(),
-        "Already downloading this"
+        q.add(torrents[1].as_magnet().to_string()).await?,
+        AddOutcome::Duplicate
     );
     fs::remove_file(file)?;
     finish(&q).await?;
@@ -161,12 +173,29 @@ async fn loopback_transfer_restore_upload_and_removal() -> Result<()> {
     q.session.stop().await;
     drop(q);
     seeder.stop().await;
+    let detached = root.join("detached");
+    fs::rename(&second, &detached)?;
     let q = Queue::open(
         data.clone(),
         dest.clone(),
         local_session(&dest, true).await?,
     )
     .await?;
+    assert_eq!(q.snapshot().await.settings.opacity, 93);
+    timeout(Duration::from_secs(5), async {
+        loop {
+            let snapshot = q.snapshot().await;
+            if let Some(issue) = &snapshot.items[0].error {
+                assert!(issue.summary.contains("Reconnect"));
+                assert!(issue.details.contains("other-destination"));
+                break;
+            }
+            sleep(Duration::from_millis(30)).await;
+        }
+    })
+    .await?;
+    fs::rename(detached, &second)?;
+    q.action(ids[1].clone(), "resume").await?;
     let stored = fs::read(data.join("queue.json"))?;
     finish(&q).await?;
     assert_eq!(
@@ -241,6 +270,7 @@ async fn migrates_saved_settings_to_liquid_glass_and_64_peers() -> Result<()> {
     let q = Queue::open(data.clone(), folder, session).await?;
     let settings = q.snapshot().await.settings;
     assert_eq!(settings.theme, Theme::LiquidGlass);
+    assert_eq!(settings.opacity, 85);
     assert_eq!(settings.peer_limit, DEFAULT_PEER_LIMIT);
     assert!(settings.seed);
     assert!(!settings.notify);

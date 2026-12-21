@@ -6,7 +6,7 @@ mod webview2;
 
 #[cfg(target_os = "macos")]
 use queue::Theme;
-use queue::{DEFAULT_PEER_LIMIT, Queue, Settings, Snapshot};
+use queue::{AddOutcome, DEFAULT_PEER_LIMIT, Issue, Queue, Settings, Snapshot, explain_error};
 use std::{fs, io::Write, sync::Arc, time::Duration};
 use tauri::{Manager, State};
 
@@ -18,47 +18,50 @@ async fn snapshot(q: AppQueue<'_>) -> Result<Snapshot, String> {
 }
 
 #[tauri::command]
-async fn add(q: AppQueue<'_>, source: String) -> Result<(), String> {
-    q.inner().add(source).await.map_err(|e| format!("{e:#}"))
+async fn add(q: AppQueue<'_>, source: String) -> Result<AddOutcome, Issue> {
+    q.inner().add(source).await.map_err(|e| explain_error(&e))
 }
 
 #[tauri::command]
-async fn drop_file(q: AppQueue<'_>, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+async fn drop_file(q: AppQueue<'_>, request: tauri::ipc::Request<'_>) -> Result<AddOutcome, Issue> {
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err("Expected torrent metadata".into());
+        return Err(explain_error(&anyhow::anyhow!("Expected torrent metadata")));
     };
     if bytes.len() > 64 * 1024 * 1024 {
-        return Err("Torrent metadata is too large".into());
+        return Err(explain_error(&anyhow::anyhow!(
+            "Torrent metadata is too large"
+        )));
     }
     let mut temp = tempfile::Builder::new()
         .suffix(".torrent")
         .tempfile()
-        .map_err(|e| e.to_string())?;
-    temp.write_all(bytes).map_err(|e| e.to_string())?;
+        .map_err(|e| explain_error(&e.into()))?;
+    temp.write_all(bytes)
+        .map_err(|e| explain_error(&e.into()))?;
     q.inner()
         .add(temp.path().to_string_lossy().into_owned())
         .await
-        .map_err(|e| format!("{e:#}"))
+        .map_err(|e| explain_error(&e))
 }
 
 #[tauri::command]
-async fn action(q: AppQueue<'_>, id: String, action: String) -> Result<(), String> {
+async fn action(q: AppQueue<'_>, id: String, action: String) -> Result<(), Issue> {
     q.inner()
         .action(id, &action)
         .await
-        .map_err(|e| format!("{e:#}"))
+        .map_err(|e| explain_error(&e))
 }
 #[tauri::command]
 async fn save_settings(
     app: tauri::AppHandle,
     q: AppQueue<'_>,
     settings: Settings,
-) -> Result<(), String> {
+) -> Result<(), Issue> {
     let theme = settings.theme;
-    q.settings(settings).await.map_err(|e| format!("{e:#}"))?;
+    q.settings(settings).await.map_err(|e| explain_error(&e))?;
     #[cfg(target_os = "macos")]
     if let Some(window) = app.get_webview_window("main") {
-        apply_window_theme(&window, theme).map_err(|e| e.to_string())?;
+        apply_window_theme(&window, theme).map_err(|e| explain_error(&e.into()))?;
     }
     #[cfg(not(target_os = "macos"))]
     let _ = (app, theme);

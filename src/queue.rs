@@ -4,8 +4,8 @@ use crate::{
 };
 use anyhow::{Context, Result, ensure};
 use librqbit::{
-    AddTorrent, AddTorrentOptions, AddTorrentResponse, Magnet, ManagedTorrent, Session,
-    TorrentStatsState,
+    AddTorrent, AddTorrentOptions, AddTorrentResponse, Magnet, ManagedTorrent, ManagedTorrentState,
+    Session, TorrentStatsState,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -32,6 +32,8 @@ pub const DEFAULT_PEER_LIMIT: usize = 64;
 pub struct Settings {
     pub folder: PathBuf,
     pub theme: Theme,
+    #[serde(default = "default_opacity")]
+    pub opacity: u8,
     pub seed: bool,
     pub notify: bool,
     #[serde(default = "default_peer_limit")]
@@ -42,20 +44,58 @@ fn default_peer_limit() -> usize {
     DEFAULT_PEER_LIMIT
 }
 
-fn explain_error(error: &str, root: &Path) -> String {
-    if error.contains("Too many open files") && !error.contains("open-file limit") {
-        format!(
-            "The OS reached its open-file limit. Lower the peer limit or reduce active torrents. Details: {error}"
-        )
-    } else if error.contains("No such file or directory")
-        && !error.contains("Download folder is unavailable")
-    {
-        format!(
-            "Download folder or a payload file is unavailable at '{}'. Reconnect its drive or restore the missing file. Details: {error}",
-            root.display()
-        )
-    } else {
-        error.to_owned()
+fn default_opacity() -> u8 {
+    85
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AddOutcome {
+    Added,
+    Duplicate,
+}
+
+#[derive(Clone, Serialize, Debug)]
+pub struct Issue {
+    summary: String,
+    details: String,
+}
+
+pub fn explain_error(error: &anyhow::Error) -> Issue {
+    use std::io::ErrorKind;
+    let io = error.downcast_ref::<std::io::Error>();
+    let summary = match io.map(|e| (e.kind(), e.raw_os_error())) {
+        #[cfg(unix)]
+        Some((_, Some(23 | 24))) => {
+            "Open-file limit reached. Reduce active torrents or lower the peer limit, then retry."
+        }
+        #[cfg(windows)]
+        Some((_, Some(4))) => {
+            "Open-file limit reached. Reduce active torrents or lower the peer limit, then retry."
+        }
+        Some((ErrorKind::NotFound, _)) => {
+            "Folder or file missing. Reconnect the drive or restore the file, then retry."
+        }
+        Some((ErrorKind::PermissionDenied, _)) => {
+            "Access denied. Check folder permissions, then retry."
+        }
+        Some((ErrorKind::StorageFull, _)) => "Disk full. Free up space, then retry.",
+        Some((ErrorKind::AlreadyExists, _)) => {
+            "File already exists. Move the conflicting file, then retry."
+        }
+        Some((ErrorKind::ReadOnlyFilesystem, _)) => {
+            "Drive is read-only. Restore write access, then retry."
+        }
+        _ => {
+            return Issue {
+                summary: error.to_string(),
+                details: format!("{error:#}"),
+            };
+        }
+    };
+    Issue {
+        summary: summary.into(),
+        details: format!("{error:#}"),
     }
 }
 
@@ -85,12 +125,14 @@ struct State {
     store: Store,
     handles: HashMap<String, Arc<ManagedTorrent>>,
     tasks: HashMap<String, tokio::task::JoinHandle<()>>,
-    errors: HashMap<String, String>,
+    errors: HashMap<String, Issue>,
 }
 
 pub struct Queue {
     pub session: Arc<Session>,
     data: PathBuf,
+    // Serialize writes while allowing UI snapshots during engine and filesystem work.
+    writer: Mutex<()>,
     state: Mutex<State>,
 }
 
@@ -98,7 +140,7 @@ fn atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let parent = path.parent().context("Missing parent directory")?;
     let mut tmp = tempfile::NamedTempFile::new_in(parent).with_context(|| {
         format!(
-            "The OS refused to open a temporary file in '{}' to save Hardline's queue. Check that the folder is available and the open-file limit has not been reached.",
+            "Cannot create a temporary file in '{}' to save Hardline's queue.",
             parent.display()
         )
     })?;
@@ -121,7 +163,7 @@ pub struct Row {
     total: u64,
     down: f64,
     up: f64,
-    error: Option<String>,
+    error: Option<Issue>,
 }
 
 #[derive(Serialize)]
@@ -129,6 +171,7 @@ pub struct Snapshot {
     pub settings: Settings,
     items: Vec<Row>,
     mac: bool,
+    version: &'static str,
 }
 
 impl Queue {
@@ -141,6 +184,7 @@ impl Queue {
                 settings: Settings {
                     folder,
                     theme: Theme::LiquidGlass,
+                    opacity: default_opacity(),
                     seed: false,
                     notify: true,
                     peer_limit: DEFAULT_PEER_LIMIT,
@@ -165,6 +209,7 @@ impl Queue {
         let q = Arc::new(Self {
             session,
             data,
+            writer: Mutex::new(()),
             state: Mutex::new(State {
                 store,
                 handles: HashMap::new(),
@@ -186,34 +231,37 @@ impl Queue {
     }
 
     pub async fn settings(&self, mut settings: Settings) -> Result<()> {
-        let mut s = self.state.lock().await;
+        ensure!(
+            (60..=100).contains(&settings.opacity),
+            "Choose opacity between 60% and 100%"
+        );
         ensure!(
             matches!(settings.peer_limit, 64 | 128),
             "Choose a peer limit of 64 or 128"
         );
-        if settings.folder != s.store.settings.folder {
+        let _writer = self.writer.lock().await;
+        let mut next = self.state.lock().await.store.clone();
+        if settings.folder != next.settings.folder {
             ensure!(
                 settings.folder.is_absolute() && settings.folder.is_dir(),
                 "Choose an existing folder"
             );
-            settings.folder = settings.folder.canonicalize().with_context(|| {
-                format!(
-                    "Cannot access download folder '{}'. Check that the drive is connected and writable.",
-                    settings.folder.display()
-                )
-            })?;
+            settings.folder = settings.folder.canonicalize().with_context(|| format!(
+                "Cannot access download folder '{}'. Check that the drive is connected and writable.",
+                settings.folder.display()
+            ))?;
         }
-        let mut next = s.store.clone();
+        let request = !next.settings.notify && settings.notify;
         next.settings = settings;
         self.save(&next)?;
-        if !s.store.settings.notify && next.settings.notify {
+        self.state.lock().await.store = next;
+        if request {
             platform::request();
         }
-        s.store = next;
         Ok(())
     }
 
-    pub async fn add(self: &Arc<Self>, source: String) -> Result<()> {
+    pub async fn add(self: &Arc<Self>, source: String) -> Result<AddOutcome> {
         let (id, name, bytes, magnet) = if source.starts_with("magnet:?") {
             let m = Magnet::parse(&source).context("This magnet link is invalid.")?;
             let id = m
@@ -255,12 +303,11 @@ impl Queue {
                 None,
             )
         };
-        let mut s = self.state.lock().await;
-        ensure!(
-            !s.store.items.iter().any(|e| e.id == id),
-            "Already downloading this"
-        );
-        let mut next = s.store.clone();
+        let _writer = self.writer.lock().await;
+        let mut next = self.state.lock().await.store.clone();
+        if next.items.iter().any(|e| e.id == id) {
+            return Ok(AddOutcome::Duplicate);
+        }
         fs::create_dir_all(&next.settings.folder).with_context(|| {
             format!(
                 "Cannot access download folder '{}'. Check that the drive is connected and writable.",
@@ -293,14 +340,13 @@ impl Queue {
             },
         );
         self.save(&next)?;
-        s.store = next;
-        let notify = s.store.settings.notify;
-        drop(s);
+        let notify = next.settings.notify;
+        self.state.lock().await.store = next;
         if notify {
             platform::request();
         }
         self.start(id).await;
-        Ok(())
+        Ok(AddOutcome::Added)
     }
 
     async fn start(self: &Arc<Self>, id: String) {
@@ -314,7 +360,7 @@ impl Queue {
             let result = q.attach(&key).await;
             let mut s = q.state.lock().await;
             if let Err(e) = result {
-                s.errors.insert(key.clone(), format!("{e:#}"));
+                s.errors.insert(key.clone(), explain_error(&e));
             } else {
                 s.errors.remove(&key);
             }
@@ -403,14 +449,13 @@ impl Queue {
             paths.push(path);
         }
         ensure!(!paths.is_empty(), "Torrent has no downloadable files");
-        let mut s = self.state.lock().await;
-        let index = s
-            .store
+        let _writer = self.writer.lock().await;
+        let mut next = self.state.lock().await.store.clone();
+        let index = next
             .items
             .iter()
             .position(|e| e.id == id)
             .context("Removed")?;
-        let mut next = s.store.clone();
         let e = &mut next.items[index];
         e.name = name;
         e.kind = files::kind(&paths).into();
@@ -430,7 +475,7 @@ impl Queue {
             Ok(())
         })();
         self.save(&next)?;
-        s.store = next;
+        self.state.lock().await.store = next;
         preparation?;
         if !cached.exists() {
             atomic(&cached, &list.torrent_bytes)?;
@@ -460,18 +505,36 @@ impl Queue {
             })?
             .into_handle()
             .context("Missing transfer handle")?;
-        s.handles.insert(id.to_owned(), handle);
+        self.state
+            .lock()
+            .await
+            .handles
+            .insert(id.to_owned(), handle);
         Ok(())
     }
 
     pub async fn tick(&self) -> Result<()> {
-        let mut s = self.state.lock().await;
-        let handles = s.handles.clone();
-        for (id, h) in handles {
-            let Some(index) = s.store.items.iter().position(|e| e.id == id) else {
-                continue;
-            };
-            let e = s.store.items[index].clone();
+        let _writer = self.writer.lock().await;
+        let handles = {
+            let s = self.state.lock().await;
+            s.store
+                .items
+                .iter()
+                .enumerate()
+                .filter_map(|(index, e)| {
+                    let handle = s.handles.get(&e.id)?;
+                    Some((
+                        index,
+                        e.id.clone(),
+                        e.seed,
+                        e.paused,
+                        e.completed,
+                        handle.clone(),
+                    ))
+                })
+                .collect::<Vec<_>>()
+        };
+        for (index, id, seed, paused, completed, h) in handles {
             let stats = h.stats();
             if !matches!(
                 stats.state,
@@ -479,7 +542,7 @@ impl Queue {
             ) {
                 continue;
             }
-            let should_pause = if stats.finished { !e.seed } else { e.paused };
+            let should_pause = if stats.finished { !seed } else { paused };
             let transition = if should_pause && !h.is_paused() {
                 self.session
                     .pause(&h)
@@ -493,16 +556,20 @@ impl Queue {
             } else {
                 Ok(())
             };
+            let mut s = self.state.lock().await;
             if let Err(err) = transition {
-                s.errors.insert(id.clone(), format!("{err:#}"));
+                s.errors.insert(id.clone(), explain_error(&err));
                 continue;
             }
             s.errors.remove(&id);
-            if stats.finished && !e.completed {
+            if stats.finished && !completed {
                 let mut next = s.store.clone();
                 next.items[index].completed = true;
-                if let Err(err) = self.save(&next) {
-                    s.errors.insert(id.clone(), format!("{err:#}"));
+                drop(s);
+                let saved = self.save(&next);
+                let mut s = self.state.lock().await;
+                if let Err(err) = saved {
+                    s.errors.insert(id.clone(), explain_error(&err));
                     continue;
                 }
                 s.store = next;
@@ -525,20 +592,21 @@ impl Queue {
             .iter()
             .map(|e| {
                 let stats = s.handles.get(&e.id).map(|h| h.stats());
-                let error = s
-                    .errors
-                    .get(&e.id)
-                    .cloned()
-                    .or_else(|| stats.as_ref()?.error.clone())
-                    .map(|error| explain_error(&error, &e.root));
+                let error = s.errors.get(&e.id).cloned().or_else(|| {
+                    stats.as_ref()?.error.as_ref()?;
+                    s.handles.get(&e.id)?.with_state(|state| match state {
+                        ManagedTorrentState::Error(err) => Some(explain_error(err)),
+                        _ => None,
+                    })
+                });
                 let done = stats.as_ref().is_some_and(|v| {
                     v.finished
                         && matches!(v.state, TorrentStatsState::Paused | TorrentStatsState::Live)
                 });
                 let status = if e.removing {
                     "Removal pending"
-                } else if let Some(error) = error.as_deref() {
-                    error
+                } else if error.is_some() {
+                    "Transfer failed"
                 } else if done {
                     "✓ Complete"
                 } else if e.paused {
@@ -573,19 +641,19 @@ impl Queue {
         Snapshot {
             settings: s.store.settings.clone(),
             items,
+            version: env!("CARGO_PKG_VERSION"),
             mac: cfg!(target_os = "macos"),
         }
     }
 
     pub async fn action(self: &Arc<Self>, id: String, action: &str) -> Result<()> {
-        let mut s = self.state.lock().await;
-        let i = s
-            .store
+        let writer = self.writer.lock().await;
+        let mut next = self.state.lock().await.store.clone();
+        let i = next
             .items
             .iter()
             .position(|e| e.id == id)
             .context("Torrent is no longer in the queue")?;
-        let mut next = s.store.clone();
         let e = &mut next.items[i];
         match action {
             "reveal" => {
@@ -597,16 +665,22 @@ impl Queue {
             "forget" | "trash" => {
                 e.removing = true;
                 self.save(&next)?;
+                let mut s = self.state.lock().await;
                 s.store = next.clone();
                 if let Some(task) = s.tasks.remove(&id) {
                     task.abort();
                 }
-                if let Some(h) = s.handles.get(&id) {
+                let handle = s.handles.remove(&id);
+                drop(s);
+                if let Some(h) = handle {
                     self.session.delete(h.id().into(), false).await?;
                 }
-                s.handles.remove(&id);
                 if action == "trash" {
                     let entry = &next.items[i];
+                    ensure!(
+                        entry.root.is_dir(),
+                        "Reconnect the download drive before deleting files."
+                    );
                     for file in &entry.files {
                         if !entry.root.join(&file.path).try_exists()? {
                             continue;
@@ -622,8 +696,10 @@ impl Queue {
                 }
                 next.items.remove(i);
                 self.save(&next)?;
+                let mut s = self.state.lock().await;
                 s.store = next;
                 s.errors.remove(&id);
+                drop(s);
                 if self.metadata(&id).exists() {
                     fs::remove_file(self.metadata(&id))?;
                 }
@@ -637,11 +713,23 @@ impl Queue {
             _ => anyhow::bail!("Unknown torrent action"),
         }
         self.save(&next)?;
+        let mut s = self.state.lock().await;
         s.store = next;
         if action == "pause"
             && let Some(task) = s.tasks.remove(&id)
         {
             task.abort();
+        }
+        // A failed handle cannot be ticked. Reattach through the normal ownership checks.
+        if action == "resume"
+            && let Some(handle) = s.handles.get(&id)
+            && matches!(handle.stats().state, TorrentStatsState::Error)
+        {
+            let handle_id = handle.id();
+            s.handles.remove(&id);
+            drop(s);
+            self.session.delete(handle_id.into(), false).await?;
+            s = self.state.lock().await;
         }
         let retry = action == "resume" && !s.handles.contains_key(&id);
         if retry {
@@ -651,6 +739,7 @@ impl Queue {
         if retry {
             self.start(id).await;
         }
+        drop(writer);
         self.tick().await
     }
 }
