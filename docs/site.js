@@ -8,7 +8,7 @@ for (const button of views) {
   button.addEventListener("click", () => {
     const view = button.dataset.view;
     for (const other of views) other.setAttribute("aria-pressed", String(button === other));
-    frame.href = view === "liquidglass" ? glass : "screenshots/hardline-current-" + view + ".png";
+    frame.href = view === "liquidglass" ? glass : "screenshots/hardline-current-" + view + ".png?v=northern-skies";
     screenshot.src = frame.href;
     screenshot.alt = view === "settings"
       ? "Settings with background opacity and the warning for 128 peers"
