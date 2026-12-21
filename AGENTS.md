@@ -1,6 +1,6 @@
 # UI work
 
-Before building or changing the GitHub Pages site, read `DESIGN.md`.
+Before building or changing the GitHub Pages site, read `DESIGN.md` if present.
 
 ## Desktop development
 
@@ -8,7 +8,7 @@ Before building or changing the GitHub Pages site, read `DESIGN.md`.
 - Keep queue ownership, persistence and file checks in Rust. Never bypass identity checks on retry or deletion. Keep platform adapters target-gated.
 - Check all four themes at 390 and 900 px, light and dark Glass, keyboard focus, reduced motion, long names and readable recovery messages. Use fictional fixtures.
 - Run cargo fmt --check, cargo test --locked, cargo clippy --locked --all-targets -- -D warnings and node tests/frontend.cjs. Keep generated output under target/.
-- Commit locally on a working branch. Ask before building, bumping versions, tagging releases or changing Homebrew. Push approved code and Pages changes without asking again. Use a distinct app identifier for standalone previews.
+- Commit locally on a working branch. Ask before building the app, bumping versions, tagging releases or changing Homebrew. Push approved Pages changes without asking again. Check the release workflow path filters before merging to main: changes under `ui/` or `scripts/` trigger an app release and require release approval. Use a distinct app identifier for standalone previews.
 
 ## Fictional Liquid Glass screenshots
 
@@ -23,8 +23,8 @@ Use this for the Pages gallery or a promotional screenshot. Never open the insta
      target/capture-glass
    ```
 
-3. Inspect `target/glass-preview.png` at full size. Verify the app-only crop, wallpaper visible through the glass, fictional data, and no personal data or desktop margins. Confirm the queue and folder match `tests/frontend.cjs`. Fixture details and capture validation live in `scripts/capture-glass.swift`.
-4. If capture fails, ignore stale output. Check permissions and display size. If the fictional queue check fails, compare the script's snapshot with the current frontend fields and speed formatting. Never fall back to a full desktop screenshot.
-5. For a requested Pages update, copy the verified PNG to `docs/screenshots/hardline-glass-golden-gate.png`. Update the screenshot link and image source together in `docs/index.html`, including descriptive alt text, and increment the `v=` cache value on both URLs. The theme screenshots in `docs/site.js` also need a new cache value when their image files change. Verify the deployed page and images after the Pages workflow succeeds. Keep rounded corners in Pages CSS. Never commit the raw wallpaper or add a separate transfer overlay. No app release is needed.
+3. Inspect `target/glass-preview.png` at full size. Verify the app-only crop, wallpaper visible through the glass, fictional data, and no personal data or desktop margins. The shared fixture in `tests/fixtures/demo-queue.js` starts with Northern Skies. Check that Northern Skies shows 68% and 8.6 MiB/s and Birdsong shows 34% and 3.2 MiB/s.
+4. If capture fails, ignore stale output. Check Screen Recording access and display size. If macOS still does not expose a wallpaper window after exiting fullscreen, run `target/capture-glass "/path/to/approved-wallpaper.png"` with the intended wallpaper image. If the queue check fails, compare the fixture with the frontend fields, speed formatting and icon assets. Never fall back to a full desktop screenshot.
+5. For a requested Pages update, copy the verified PNG to `docs/screenshots/hardline-glass-golden-gate.png`. Update the screenshot link and image source together in `docs/index.html`, including descriptive alt text, and increment the `v=` cache value on both URLs. The other themes use the cache value in `docs/site.js`. Change that value only when updating those images. Verify the deployed page and images after the Pages workflow succeeds. Keep rounded corners in Pages CSS. Never commit the raw wallpaper or add a separate transfer overlay. No app release is needed.
 
-The helper loads the real `ui/index.html` in a transparent WKWebView inside NSGlassEffectView as a borderless window over the actual desktop. It captures that app-sized rectangle directly, so it does not depend on a separately enumerated wallpaper window or save a wallpaper copy. It injects a fixed Tauri response before page scripts run. To vary the scene, edit only the fixture in the helper and its matching checks. Progress comes from bytes divided by total, and down/up are in MiB/s. No Rust backend runs.
+The helper places the primary display's wallpaper in a separate window behind the transparent Glass preview. Other applications can stay open behind it. It captures only the app rectangle and removes the temporary wallpaper copy. The helper loads `ui/index.html` with a fictional Tauri snapshot. Update the queue in the shared fixture so the native capture, frontend tests and HTML prototype stay in sync. No Rust backend runs.

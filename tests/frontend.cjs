@@ -11,15 +11,8 @@ async function main() {
     const page = await browser.newPage();
     const errors = [];
     page.on("pageerror",e => errors.push(e.message));
-    await page.addInitScript(() => {
-      const settings = {theme:"liquidglass", opacity:85, peer_limit:64, folder:"/Users/example/Downloads/Torrents",seed:false,notify:true};
-      const items = [
-        {id:"a",name:"Northern Skies · 4K restoration",kind:"Video",bytes:2920577762,total:4294967296,down:8.6,up:0.34,status:"Downloading"},
-        {id:"b",name:"Coastal Survey · Pacific atlas",kind:"Archive",bytes:859832320,total:859832320,done:true,seed:true,up:2.4,status:"✓ Complete"},
-        {id:"c",name:"Birdsong · Estuary field recordings",kind:"Folder",bytes:178257920,total:524288000,down:3.2,up:0.12,status:"Downloading"},
-        {id:"d",name:"Alpine trails · Offline maps",kind:"Archive",bytes:398458880,total:524288000,paused:true,status:"Paused"},
-        {id:"e",name:"City lights · Short film",kind:"Video",bytes:671088640,total:671088640,done:true,seed:false,status:"✓ Complete"}
-      ];
+    await page.addInitScript(({folder,items}) => {
+      const settings = {theme:"liquidglass", opacity:85, peer_limit:64, folder,seed:false,notify:true};
       window.__TAURI__ = {core:{invoke:async (name,args) => {
         if (name === "snapshot") return structuredClone({settings,items,mac:true,version:"1.2.3"});
         if (name === "save_settings") return Object.assign(settings,args.settings);
@@ -27,7 +20,7 @@ async function main() {
         if (name === "action") { const t=items.find(i=>i.id===args.id); if (args.action==="seed") t.seed=true; if (args.action==="resume") { t.error=null; t.status="Checking files"; } return; }
         throw Error("Unexpected command " + name);
       }}};
-    });
+    }, require("./fixtures/demo-queue.js"));
     await page.clock.install();
     await page.goto(pathToFileURL(path.resolve("ui/index.html")).href);
     await page.locator("article").first().waitFor();
