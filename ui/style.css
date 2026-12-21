@@ -28,6 +28,13 @@ body {
 }
 
 /* Themes */
+@font-face {
+  font-family: Jost;
+  src: url("fonts/jost.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 100 900;
+}
+
 [data-theme=directive] .primary { background: var(--ink) }
 [data-theme=directive] :is(.payload,#hint img) {
   filter: grayscale(1) sepia(1) saturate(7) hue-rotate(310deg) brightness(.72);
@@ -40,7 +47,8 @@ body[data-theme=finch] {
   --done: var(--accent);
   --error: #ffacac;
   --rule: #46555e;
-  --face: Futura, "Avenir Next", "Segoe UI", sans-serif;
+  --face: Jost, Futura, "Avenir Next", "Segoe UI", sans-serif;
+  --mono: var(--face);
   --radius: 9px;
   background: radial-gradient(ellipse at top left,#253038,transparent 65%),var(--paper);
   color-scheme: dark;
@@ -50,6 +58,9 @@ body[data-theme=finch] {
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);
 }
 [data-theme=finch] #hint img { filter: grayscale(1) sepia(1) saturate(3) }
+[data-theme=finch] :is(h1,h2,h3,button,strong,.done .status,.failure,[role=alert]) {
+  font-weight: 400;
+}
 body[data-theme=construct] {
   --paper: #020906;
   --ink: #8ee5a4;
