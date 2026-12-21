@@ -1,18 +1,87 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hardline</title><link rel="stylesheet" href="style.css"><script defer src="app.js"></script></head>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Hardline</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
 <body data-theme="liquidglass">
-<header><button id="settings">Settings</button><button id="about">About</button></header>
+<header>
+  <h1>Downloads</h1>
+  <button id="about" disabled aria-label="About Hardline" title="About Hardline">
+    <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+      <circle cx="10" cy="10" r="8"/><path d="M10 9v5M10 5.5v1.8"/>
+    </svg>
+  </button>
+  <button id="settings">Settings</button>
+  <button class="primary" id="add">Add torrent</button>
+</header>
 <main>
-<section class="heading"><h1>Downloads</h1><button class="primary" id="add">Add torrent</button></section>
-<button class="drop" id="drop"><strong>Drop a magnet link or .torrent file here</strong><small id="shortcut">or paste a magnet link</small></button>
-<section aria-labelledby="queue-title"><div class="queuehead"><h2 id="queue-title">Transfer queue</h2><small id="count"></small></div>
-<div id="rows"></div><p class="empty" id="empty">Loading queue…</p></section></main>
-<footer><div class="destination">Download folder <span aria-hidden="true">·</span> <bdi id="folder"></bdi></div>
-<button id="hint" title="Next hint"><img src="icons/idea.svg" alt=""><span></span></button></footer>
-<dialog id="panel" aria-labelledby="panel-title"><h2 id="panel-title"></h2><div id="content"></div><button id="close">Close</button></dialog>
+  <button class="drop" id="drop">
+    <strong>Drop a magnet link or .torrent file</strong>
+    <small id="shortcut">or paste a magnet link</small>
+  </button>
+  <section aria-labelledby="queue-title">
+    <div class="queuehead"><h2 id="queue-title">Transfer queue</h2><small id="count"></small></div>
+    <div id="rows"></div>
+    <p class="empty" id="empty">Loading queue…</p>
+  </section>
+</main>
+<footer>
+  <div class="destination">Download folder <span aria-hidden="true">·</span> <bdi id="folder"></bdi></div>
+  <button id="hint" title="Next hint"><img src="icons/idea.svg" alt=""><span></span></button>
+</footer>
+<dialog id="panel" aria-labelledby="panel-title">
+  <h2 id="panel-title"></h2>
+  <div id="content"></div>
+  <div class="dialog-actions"><button id="close">Close</button></div>
+</dialog>
 <p id="message" role="alert" hidden></p>
-<template id="row"><article><img class="payload" alt="" src="icons/document.svg"><div class="name"><strong></strong><small class="details"></small><small class="status"></small></div>
-<div class="track"><small></small><progress max="100" aria-label="Download progress"></progress></div>
-<button class="seed"></button><button class="more" aria-label="Torrent actions">•••</button></article></template>
-</body></html>
+<template id="row">
+  <article>
+    <img class="payload" alt="" src="icons/document.svg">
+    <div class="name"><strong></strong><small class="details"></small><small class="status"></small></div>
+    <div class="track"><small></small><progress max="100" aria-label="Download progress"></progress></div>
+    <button class="seed"></button>
+    <button class="more" aria-label="Torrent actions">•••</button>
+    <div class="failure" hidden><span></span><button>Retry</button></div>
+  </article>
+</template>
+<template id="preferences">
+  <section>
+    <h3>Appearance</h3>
+    <label class="setting">Theme
+      <select id="theme">
+        <option value="liquidglass">Liquid Glass</option>
+        <option value="directive">Directive</option>
+        <option value="finch">Finch</option>
+        <option value="construct">Construct</option>
+      </select>
+    </label>
+    <div class="setting" id="glass">
+      <label for="opacity">Background opacity</label>
+      <div class="slider"><input type="range" id="opacity" min="60" max="100"><output for="opacity"></output></div>
+    </div>
+  </section>
+  <section>
+    <h3>Downloads</h3>
+    <div class="folder-setting"><div><span>Folder for new downloads</span><p id="chosen"></p></div><button id="choose">Choose…</button></div>
+    <label class="check"><input type="checkbox" id="auto-seed">Seed new torrents after completion</label>
+    <label class="check"><input type="checkbox" id="notify">Notify when downloads finish</label>
+  </section>
+  <section>
+    <h3>Connections</h3>
+    <label class="setting">Maximum peers per torrent
+      <select id="peer-limit" aria-describedby="limit-help peer-warning">
+        <option value="64">64 (recommended)</option>
+        <option value="128">128 (dangerous)</option>
+      </select>
+    </label>
+    <p id="limit-help">Restart Hardline to apply a new limit to existing transfers.</p>
+    <p class="notice" id="peer-warning" hidden>With 128 peers, several downloads can hit the system’s open-file limit. Downloads and queue saves may fail.</p>
+  </section>
+</template>
+</body>
+</html>

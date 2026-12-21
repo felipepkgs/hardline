@@ -14,29 +14,31 @@ const hints = () => [
   "Removing a torrent from the list keeps its files."
 ];
 
+function toast(message) {
+  const banner = $("#message");
+  banner.textContent = message;
+  banner.hidden = false;
+  clearTimeout(messageTimer);
+  messageTimer = setTimeout(() => banner.hidden = true, 8000);
+}
 function errorMessage(err) {
-  const message = String(err);
-  if (message.includes("Already downloading this")) {
-    if (panel.open) panel.close();
-    $("#message").textContent = "Already downloading this";
-    $("#message").hidden = false;
-    clearTimeout(messageTimer);
-    messageTimer = setTimeout(() => $("#message").hidden = true, 8000);
-    return;
+  const message = err.summary || String(err);
+  if (!panel.open) return toast(message);
+  let p = content.querySelector('[role="alert"]');
+  if (!p) {
+    p = document.createElement("p");
+    p.setAttribute("role","alert");
+    content.append(p);
   }
-  if (panel.open) {
-    let p = content.querySelector('[role="alert"]');
-    if (!p) { p = document.createElement("p"); p.setAttribute("role","alert"); content.append(p); }
-    p.textContent = message;
-  } else {
-    $("#message").textContent = message;
-    $("#message").hidden = false;
-    clearTimeout(messageTimer);
-    messageTimer = setTimeout(() => $("#message").hidden = true, 8000);
-  }
+  p.textContent = err.details && err.details !== message ? message + " " + err.details : message;
+  p.scrollIntoView({block:"nearest"});
 }
 async function run(fn) { try { await fn(); } catch (err) { errorMessage(err); } }
 function dialog(title) {
+  content.scrollTop = 0;
+  panel.classList.remove("settings");
+  $(".dialog-actions .primary")?.remove();
+  $("#close").textContent = "Close";
   $("#panel-title").textContent = title;
   content.replaceChildren();
   $("#message").hidden = true;
@@ -52,14 +54,19 @@ function text(value) { const p = document.createElement("p"); p.textContent = va
 function bytes(n) {
   let i = 0;
   while (n >= 1024 && i < 4) { n /= 1024; i++; }
-  return (i === 0 ? n : n.toFixed(1)) + " " + ["B","KiB","MiB","GiB","TiB"][i];
+  return (i === 0 ? n : n.toFixed(1)) + "\u00a0" + ["B","KiB","MiB","GiB","TiB"][i];
 }
 function speed(n) {
-  return n >= 2 ? n.toFixed(1) + " MiB/s" : Math.round(n * 1024) + " KiB/s";
+  return n >= 2 ? n.toFixed(1) + "\u00a0MiB/s" : Math.round(n * 1024) + "\u00a0KiB/s";
+}
+function appearance(settings) {
+  document.body.dataset.theme = settings.theme;
+  document.body.style.setProperty("--opacity", settings.opacity + "%");
 }
 function render(s) {
   current = s;
-  document.body.dataset.theme = s.settings.theme;
+  $("#about").disabled = false;
+  if (!panel.open || !panel.classList.contains("settings")) appearance(s.settings);
   document.body.dataset.platform = s.mac ? "mac" : "other";
   $("#folder").textContent = s.settings.folder;
   $("#shortcut").textContent = "or paste a magnet with " + (s.mac ? "⌘V" : "Ctrl+V");
@@ -74,6 +81,15 @@ function render(s) {
     if (!row) {
       row = $("#row").content.firstElementChild.cloneNode(true);
       rows.set(t.id,row);
+      const retry = row.querySelector(".failure button");
+      retry.onclick = () => run(async () => {
+        retry.disabled = true;
+        try {
+          await invoke("action",{id:t.id,action:"resume"});
+          await refresh();
+          if (retry.parentElement.hidden) row.querySelector(".more").focus();
+        } finally { retry.disabled = false; }
+      });
       row.querySelector(".more").onclick = () => actions(t.id);
       row.querySelector(".seed").onclick = () => run(async () => {
         const item = current.items.find(x => x.id === t.id);
@@ -88,20 +104,27 @@ function render(s) {
     const title = row.querySelector("strong");
     title.textContent = t.name; title.title = t.name; title.setAttribute("aria-label",t.name);
     const transfer = t.total ? bytes(t.bytes) + " / " + bytes(t.total) : "Size pending";
-    const downSpeed = !t.done && !t.paused ? " · ↓ " + speed(t.down) : "";
-    const upload = t.up > 0 || (t.done && t.seed) ? " · ↑ " + speed(t.up) : "";
+    const downSpeed = !t.done && !t.paused && !t.error ? " · ↓\u00a0" + speed(t.down) : "";
+    const upload = !t.error && (t.up > 0 || (t.done && t.seed)) ? " · ↑\u00a0" + speed(t.up) : "";
     row.querySelector(".details").textContent = t.kind + " · " + transfer + downSpeed + upload;
     const status = row.querySelector(".status");
-    status.textContent = t.error || t.status;
-    status.title = t.error || t.status;
-    status.classList.toggle("error",Boolean(t.error));
+    const failed = Boolean(t.error) && t.status !== "Removal pending";
+    status.hidden = failed;
+    status.textContent = t.status;
+    const failure = row.querySelector(".failure");
+    failure.hidden = !failed;
+    failure.querySelector("span").textContent = t.error?.summary || "";
+    failure.querySelector("button").setAttribute("aria-label", "Retry " + t.name);
+    row.querySelector(".track").hidden = failed && !t.total;
     const percent = t.done ? 100 : t.total ? Math.min(99,Math.floor(100 * t.bytes/t.total)) : 0;
     row.querySelector(".track small").textContent = t.total ? percent + "%" : "—";
     const bar = row.querySelector("progress");
+    bar.setAttribute("aria-label", "Download progress for " + t.name);
     if (t.total) bar.value = percent; else bar.removeAttribute("value");
     const seed = row.querySelector(".seed");
     seed.hidden = !t.done; seed.textContent = t.seed ? "Seed on" : "Seed off";
     seed.setAttribute("aria-pressed", String(t.seed));
+    seed.setAttribute("aria-label","Seed " + t.name);
     row.querySelector(".more").setAttribute("aria-label","Actions for " + t.name);
   });
 }
@@ -111,8 +134,9 @@ async function refresh() {
   try { render(await invoke("snapshot")); } finally { refreshing = false; }
 }
 async function add(source) {
-  await invoke("add",{source});
-  if (panel.open) panel.close();
+  const outcome = await invoke("add",{source});
+  if (panel.open && content.querySelector("form")) panel.close();
+  if (outcome === "duplicate") toast("Already downloading this");
   await refresh();
 }
 function addDialog() {
@@ -130,11 +154,13 @@ function addDialog() {
 function actions(id) {
   const t = current.items.find(x => x.id === id);
   if (!t) return;
-  dialog(t.name); text(t.error || t.status);
+  dialog(t.name);
+  text(t.error?.summary || t.status);
+  if (t.error && t.error.details !== t.error.summary) text(t.error.details).className = "technical";
   async function act(action) { await invoke("action",{id,action}); panel.close(); await refresh(); }
   if (!t.done && t.status !== "Removal pending") {
     const resume = t.paused || t.error;
-    button(resume ? "Resume" : "Pause",() => act(resume ? "resume" : "pause"));
+    button(t.error ? "Retry" : resume ? "Resume" : "Pause",() => act(resume ? "resume" : "pause"));
   }
   if (t.status !== "Removal pending") button(t.seed ? "Disable seeding after completion" : "Seed after completion",() => act(t.seed ? "unseed":"seed"));
   button(current.mac ? "Reveal in Finder" : "Reveal in Explorer",() => act("reveal"));
@@ -150,24 +176,47 @@ function settings() {
   if (!current) return;
   const draft = {...current.settings};
   dialog("Settings");
-  content.innerHTML = '<label>Theme<select id="theme"><option value="liquidglass">Liquid Glass</option><option value="directive">Directive</option><option value="finch">Finch</option><option value="construct">Construct</option></select></label><label>Maximum peers per torrent<select id="peer-limit"><option value="64">64 (recommended)</option><option value="128">128 (dangerous)</option></select></label><p class="notice">128 peers per torrent can increase file-descriptor use. With multiple active downloads, your OS may refuse new file or socket opens, causing queue saves or new downloads to fail. The cause of “Too many open files” can also be elsewhere.</p><p>Download folder</p><p id="chosen"></p>';
-  const select = content.querySelector("#theme"), peerLimit = content.querySelector("#peer-limit");
-  select.value = draft.theme; peerLimit.value = String(draft.peer_limit);
+  panel.classList.add("settings");
+  $("#close").textContent = "Cancel";
+  content.append($("#preferences").content.cloneNode(true));
+  const theme = $("#theme"), limit = $("#peer-limit"), opacity = $("#opacity");
+  theme.value = draft.theme;
+  limit.value = String(draft.peer_limit);
+  opacity.value = String(draft.opacity);
+  $("#auto-seed").checked = draft.seed;
+  $("#notify").checked = draft.notify;
   $("#chosen").textContent = draft.folder;
-  button("Choose folder…",async () => {
-    const path = await window.__TAURI__.dialog.open({directory:true});
-    if (path) { draft.folder = path; $("#chosen").textContent = path; }
-  });
-  for (const [key,label] of [["seed","Seed new torrents after completion"],["notify","Notify when downloads finish"]]) {
-    const el = document.createElement("label"), input = document.createElement("input");
-    input.type = "checkbox"; input.checked = draft[key]; input.onchange = () => draft[key] = input.checked;
-    el.append(input," " + label); content.append(el);
+  function preview() {
+    draft.theme = theme.value;
+    draft.opacity = opacity.valueAsNumber;
+    $("#glass").hidden = draft.theme !== "liquidglass";
+    $("#glass output").value = draft.opacity + "%";
+    opacity.setAttribute("aria-valuetext", draft.opacity + "%");
+    appearance(draft);
   }
+  theme.onchange = opacity.oninput = preview;
+  preview();
+  limit.onchange = () => $("#peer-warning").hidden = limit.value !== "128";
+  limit.onchange();
+  $("#choose").onclick = () => run(async () => {
+    const path = await window.__TAURI__.dialog.open({directory:true});
+    if (path && theme.isConnected) { draft.folder = path; $("#chosen").textContent = path; }
+  });
   button("Save",async () => {
-    draft.theme = select.value; draft.peer_limit = Number(peerLimit.value);
-    await invoke("save_settings",{settings:draft}); panel.close(); await refresh();
-  }).className = "primary";
+    draft.peer_limit = Number(limit.value);
+    draft.seed = $("#auto-seed").checked;
+    draft.notify = $("#notify").checked;
+    await invoke("save_settings",{settings:draft});
+    current.settings = draft;
+    panel.close();
+    await refresh();
+  },$(".dialog-actions")).className = "primary";
+  content.scrollTop = 0;
+  theme.focus();
 }
+panel.addEventListener("close", () => {
+  if (!panel.open && current) appearance(current.settings);
+});
 function scheduleHint() {
   clearTimeout(hintTimer);
   const canRotate = () => !document.hidden && !motion.matches && !$("#hint").matches(":hover,:focus");
@@ -183,7 +232,7 @@ document.addEventListener("visibilitychange",() => { scheduleHint(); if (!docume
 $("#add").onclick = $("#drop").onclick = addDialog; $("#settings").onclick = settings;
 $("#close").onclick = () => panel.close();
 $("#about").onclick = () => {
-  dialog("About Hardline"); text("Hardline 0.1.0 · BitTorrent desktop client");
+  dialog("About Hardline"); text("Hardline " + current.version + " · BitTorrent desktop client");
   const a = document.createElement("a"); a.href = "https://icons8.com"; a.textContent = "Offline icons by Icons8";
   a.onclick = e => { e.preventDefault(); run(() => invoke("attribution")); }; content.append(a);
 };
@@ -201,7 +250,7 @@ document.ondrop = e => {
     if (!files.length) { if (!link.startsWith("magnet:?")) throw Error("Drop a .torrent file or magnet link."); return add(link); }
     for (const f of files) {
       if (!f.name.toLowerCase().endsWith(".torrent") || f.size > 64*1024*1024) throw Error("Choose a .torrent file under 64 MiB.");
-      await invoke("drop_file",await f.arrayBuffer());
+      if (await invoke("drop_file",await f.arrayBuffer()) === "duplicate") toast("Already downloading this");
     }
     await refresh();
   });
