@@ -49,7 +49,7 @@ win.backgroundColor = .clear
 win.level = .floating
 let config = WKWebViewConfiguration()
 let js = """
-  window.__TAURI__={core:{invoke:async()=>({mac:true,version:'0.1.4',settings:{theme:'liquidglass',opacity:60,folder:'/Users/example/Downloads/Torrents',peer_limit:64,notify:true,seed:false},items:[
+  window.__TAURI__={core:{invoke:async()=>({mac:true,version:'0.1.4',settings:{theme:'liquidglass',opacity:60,folder:'/Users/example/Downloads/Media Archives/Open Collections',peer_limit:64,notify:true,seed:false},items:[
   {id:'a',name:'Sintel · 4K master',kind:'Video',total:100000000,bytes:68000000,down:1.42,up:0.04,status:'Downloading',done:false,paused:false,seed:false},
   {id:'b',name:'0 A.D. · release bundle',kind:'Game',total:20000000,bytes:20000000,down:0,up:2.4,status:'✓ Complete',done:true,paused:false,seed:false},
   {id:'c',name:'Atlas of the Pacific · Bathymetry and coastal elevation maps, 2026 edition',kind:'Archive',total:0,bytes:0,down:2,up:0,status:'Downloading',done:false,paused:false,seed:false},
