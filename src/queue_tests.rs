@@ -16,6 +16,18 @@ fn queue_save_error_mentions_open_file_limits() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn explains_common_torrent_failures() {
+    let root = Path::new("/Volumes/Archive");
+    let open_files = explain_error("Too many open files (os error 24)", root);
+    assert!(open_files.contains("OS reached its open-file limit"));
+    assert!(open_files.contains("reduce active torrents"));
+
+    let detached = explain_error("No such file or directory (os error 2)", root);
+    assert!(detached.contains("/Volumes/Archive"));
+    assert!(detached.contains("Reconnect its drive"));
+}
+
 async fn local_session(root: &Path, trackers: bool) -> Result<Arc<Session>> {
     fs::create_dir_all(root)?;
     Session::new_with_opts(

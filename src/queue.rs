@@ -42,6 +42,23 @@ fn default_peer_limit() -> usize {
     DEFAULT_PEER_LIMIT
 }
 
+fn explain_error(error: &str, root: &Path) -> String {
+    if error.contains("Too many open files") && !error.contains("open-file limit") {
+        format!(
+            "The OS reached its open-file limit. Lower the peer limit or reduce active torrents. Details: {error}"
+        )
+    } else if error.contains("No such file or directory")
+        && !error.contains("Download folder is unavailable")
+    {
+        format!(
+            "Download folder or a payload file is unavailable at '{}'. Reconnect its drive or restore the missing file. Details: {error}",
+            root.display()
+        )
+    } else {
+        error.to_owned()
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 struct Entry {
     id: String,
@@ -179,7 +196,12 @@ impl Queue {
                 settings.folder.is_absolute() && settings.folder.is_dir(),
                 "Choose an existing folder"
             );
-            settings.folder = settings.folder.canonicalize()?;
+            settings.folder = settings.folder.canonicalize().with_context(|| {
+                format!(
+                    "Cannot access download folder '{}'. Check that the drive is connected and writable.",
+                    settings.folder.display()
+                )
+            })?;
         }
         let mut next = s.store.clone();
         next.settings = settings;
@@ -193,10 +215,10 @@ impl Queue {
 
     pub async fn add(self: &Arc<Self>, source: String) -> Result<()> {
         let (id, name, bytes, magnet) = if source.starts_with("magnet:?") {
-            let m = Magnet::parse(&source)?;
+            let m = Magnet::parse(&source).context("This magnet link is invalid.")?;
             let id = m
                 .as_id20()
-                .context("This engine requires a v1 info hash")?
+                .context("This magnet uses a v2-only info hash. Hardline currently requires a v1 info hash.")?
                 .as_string();
             (
                 id,
@@ -213,13 +235,16 @@ impl Queue {
                         .is_some_and(|e| e.eq_ignore_ascii_case("torrent")),
                 "Choose a .torrent file or paste a magnet link"
             );
-            let meta = fs::metadata(path)?;
+            let meta = fs::metadata(path)
+                .with_context(|| format!("Cannot access torrent file '{}'.", path.display()))?;
             ensure!(
                 meta.is_file() && meta.len() <= 64 * 1024 * 1024,
                 "Invalid or oversized .torrent file"
             );
-            let bytes = fs::read(path)?;
-            let torrent = librqbit::torrent_from_bytes(&bytes)?;
+            let bytes = fs::read(path)
+                .with_context(|| format!("Cannot read torrent file '{}'.", path.display()))?;
+            let torrent = librqbit::torrent_from_bytes(&bytes)
+                .context("This .torrent file is invalid or damaged.")?;
             (
                 torrent.info_hash.as_string(),
                 path.file_stem()
@@ -236,8 +261,18 @@ impl Queue {
             "Already downloading this"
         );
         let mut next = s.store.clone();
-        fs::create_dir_all(&next.settings.folder)?;
-        let root = next.settings.folder.canonicalize()?;
+        fs::create_dir_all(&next.settings.folder).with_context(|| {
+            format!(
+                "Cannot access download folder '{}'. Check that the drive is connected and writable.",
+                next.settings.folder.display()
+            )
+        })?;
+        let root = next.settings.folder.canonicalize().with_context(|| {
+            format!(
+                "Download folder is unavailable at '{}'. Reconnect its drive to continue.",
+                next.settings.folder.display()
+            )
+        })?;
         if let Some(bytes) = bytes {
             atomic(&self.metadata(&id), &bytes)?;
         }
@@ -280,6 +315,8 @@ impl Queue {
             let mut s = q.state.lock().await;
             if let Err(e) = result {
                 s.errors.insert(key.clone(), format!("{e:#}"));
+            } else {
+                s.errors.remove(&key);
             }
             s.tasks.remove(&key);
         });
@@ -303,13 +340,24 @@ impl Queue {
             return Ok(());
         }
         let cached = self.metadata(id);
+        let is_magnet = entry.magnet.is_some();
         let source = if cached.try_exists()? {
-            AddTorrent::from_bytes(fs::read(&cached)?)
+            AddTorrent::from_bytes(fs::read(&cached).with_context(|| {
+                format!(
+                    "Cannot read cached torrent metadata at '{}'.",
+                    cached.display()
+                )
+            })?)
         } else {
             if entry.paused {
                 return Ok(());
             }
             AddTorrent::from_url(entry.magnet.context("Missing torrent source")?)
+        };
+        let resolution_context = if is_magnet {
+            "Could not resolve metadata from this magnet. Check your connection and whether peers or trackers are available."
+        } else {
+            "Could not read the cached torrent metadata."
         };
         let AddTorrentResponse::ListOnly(list) = self
             .session
@@ -320,7 +368,8 @@ impl Queue {
                     ..Default::default()
                 }),
             )
-            .await?
+            .await
+            .context(resolution_context)?
         else {
             anyhow::bail!("Unexpected metadata response")
         };
@@ -402,7 +451,13 @@ impl Queue {
         let handle = self
             .session
             .add_torrent(AddTorrent::from_bytes(list.torrent_bytes), Some(opts))
-            .await?
+            .await
+            .with_context(|| {
+                format!(
+                    "Could not start download in '{}'. Check that the drive is connected and writable.",
+                    dest.display()
+                )
+            })?
             .into_handle()
             .context("Missing transfer handle")?;
         s.handles.insert(id.to_owned(), handle);
@@ -416,7 +471,7 @@ impl Queue {
             let Some(index) = s.store.items.iter().position(|e| e.id == id) else {
                 continue;
             };
-            let e = &s.store.items[index];
+            let e = s.store.items[index].clone();
             let stats = h.stats();
             if !matches!(
                 stats.state,
@@ -426,20 +481,30 @@ impl Queue {
             }
             let should_pause = if stats.finished { !e.seed } else { e.paused };
             let transition = if should_pause && !h.is_paused() {
-                self.session.pause(&h).await
+                self.session
+                    .pause(&h)
+                    .await
+                    .context("Could not pause torrent")
             } else if !should_pause && h.is_paused() {
-                self.session.unpause(&h).await
+                self.session
+                    .unpause(&h)
+                    .await
+                    .context("Could not resume torrent")
             } else {
                 Ok(())
             };
             if let Err(err) = transition {
-                s.errors.insert(id.clone(), err.to_string());
+                s.errors.insert(id.clone(), format!("{err:#}"));
                 continue;
             }
+            s.errors.remove(&id);
             if stats.finished && !e.completed {
                 let mut next = s.store.clone();
                 next.items[index].completed = true;
-                self.save(&next)?;
+                if let Err(err) = self.save(&next) {
+                    s.errors.insert(id.clone(), format!("{err:#}"));
+                    continue;
+                }
                 s.store = next;
                 let e = &s.store.items[index];
                 if s.store.settings.notify
@@ -464,7 +529,8 @@ impl Queue {
                     .errors
                     .get(&e.id)
                     .cloned()
-                    .or_else(|| stats.as_ref()?.error.clone());
+                    .or_else(|| stats.as_ref()?.error.clone())
+                    .map(|error| explain_error(&error, &e.root));
                 let done = stats.as_ref().is_some_and(|v| {
                     v.finished
                         && matches!(v.state, TorrentStatsState::Paused | TorrentStatsState::Live)

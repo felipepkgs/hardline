@@ -4,6 +4,17 @@
 
 Read this file and HARDLINE.md, then run `git status --short`, `git log -4 --oneline`, and check GitHub Actions for the active release run. Work on main. Generated builds, browser captures, tool installations and logs stay in ignored target/. This workspace is arm64 macOS 27.3. Remote `origin` is `https://github.com/felipepkgs/hardline.git`.
 
+## Current iteration (2026-12-20)
+
+- Implemented Liquid Glass as the default theme with native macOS window effects (Liquid Glass on macOS 26+, HUD material fallback) and CSS fallback elsewhere. Old queue stores migrate once to the new theme and preserve their torrents and other settings.
+- Added 64 peers per torrent by default and a 128-peer “dangerous” Settings choice. The chosen limit applies to new and restored torrents; already-running torrents use their current limit until restart. Settings warns that file-descriptor exhaustion can have causes beyond peer connections.
+- Speeds switch to one-decimal MiB/s at 2 MiB/s. Queue titles clamp to two lines with full names available to accessibility and torrent actions. Duplicate info hashes show “Already downloading this” as a toast from add, paste and drop.
+- Torrent failures now appear directly in queue rows. Missing download folders and queue-save file-open failures include actionable context, while the actions dialog retains full error details.
+- `cargo fmt --check`, `cargo test --locked` (7 passed), `cargo clippy --locked --all-targets -- -D warnings`, `node tests/frontend.cjs`, and `git diff --check` passed. The macOS arm64 app build succeeded (16.89 MiB); native Liquid Glass and Settings were visually checked using a separate `dev.hardline.preview` bundle so the installed app and its session lock stayed untouched.
+- Commit `2ab1179` contains the theme/peer/speed/title/duplicate changes; commit `708fbcd` adds actionable errors. The previous release workflow run `50709136199` was canceled before publication after auto-bumping `main` to v0.1.3. Push the current error-message commit to trigger a complete v0.1.3 release.
+- The Homebrew tap is still v0.1.2. After v0.1.3 publishes, update its Cask SHA manually (the release workflow has no `HOMEBREW_TAP_TOKEN`) and audit it. Do not replace/quit the user’s already-running `/Applications/Hardline.app` during local verification.
+- User-provided untracked `AGENTS.md` and `DESIGN.md` must remain unstaged.
+
 ## Release delivery progress (2026-11-30)
 
 - Release/version automation, the static product site and Pages workflow are pushed. The site is live at <https://felipepkgs.github.io/hardline/>; the latest Pages deployment succeeded as run 46433749109.
