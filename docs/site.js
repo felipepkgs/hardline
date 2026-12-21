@@ -8,11 +8,15 @@ for (const button of views) {
     const view = button.dataset.view;
     for (const other of views) other.setAttribute("aria-pressed", String(button === other));
     frame.dataset.view = view;
-    frame.href = "screenshots/hardline-current-" + view + ".png";
+    frame.href = view === "liquidglass"
+      ? "screenshots/hardline-native-liquidglass.png"
+      : "screenshots/hardline-current-" + view + ".png";
     screenshot.src = frame.href;
     screenshot.alt = view === "settings"
       ? "Settings with background opacity and the warning for 128 peers"
-      : "Hardline in " + button.textContent + " with four sample torrents";
+      : view === "liquidglass"
+        ? "Native macOS Liquid Glass window over the Golden Gate wallpaper with a fictional queue"
+        : "Hardline in " + button.textContent + " with four sample torrents";
   });
 }
 

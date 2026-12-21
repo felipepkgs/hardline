@@ -101,18 +101,30 @@ p,small,footer span { color: var(--muted) }
 h2 { font-size: clamp(44px,5vw,72px); margin-bottom: 24px }
 h3 { font-size: 20px; letter-spacing: -.03em; margin: 24px 0 4px }
 .features p { max-width: 46ch }
-.transfer {
+.live-card {
+  width: min(85%,880px);
+  margin: 22px auto 0;
+  padding: 17px 22px;
   display: grid;
   grid-template-columns: 1fr auto;
-  gap: 8px;
-  margin: 6px 0 34px;
+  gap: 7px 16px;
+  align-items: center;
+  background: #fffaf4ed;
+  border: 1px solid #56152518;
+  border-radius: 14px;
+  box-shadow: 0 8px 24px #39152718;
   font: 14px/1.5 var(--mono);
   font-variant-numeric: tabular-nums;
 }
-figcaption { font: 600 16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif }
-.transfer small:last-child { text-align: right }
-.track { grid-column: 1/-1; height: 6px; background: var(--rule); border-radius: 6px; overflow: hidden }
-.track b { display: block; width: 68%; height: 100%; background: var(--accent) }
+.live-card div:first-child { display: grid }
+.live-card div:first-child small { color: var(--accent); font-size: 10px; letter-spacing: .1em; font-weight: 700 }
+.live-card strong { font: 600 15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif }
+.live-card .track { grid-column: 1; height: 8px; background: #281e2220; border-radius: 8px; overflow: hidden }
+.live-card .track b { display: block; width: 68%; height: 100%; background: var(--accent); border-radius: inherit }
+.live-card .rate { grid-column: 2; grid-row: 2; font-weight: 650; color: var(--accent) }
+.live-card #bytes { grid-column: 1; font-size: 12px }
+.live-card #percent { grid-column: 2; grid-row: 1; font-weight: 650 }
+
 .install { background: #f5ede4; padding: clamp(54px,7vw,96px) 0 }
 .install .wrap { max-width: 730px }
 .command { margin: 14px 0; padding: 12px 14px 12px 22px; background: var(--paper); border-radius: 14px; justify-content: space-between }
@@ -143,6 +155,9 @@ details p { padding-top: 10px }
   #preview { padding-top: 36px }
   #preview::before { background-size: 130% 100% }
   .window { width: 92%; border-radius: 10px }
+  .live-card { width: 92%; padding: 13px 14px; gap: 6px 10px }
+  .live-card strong { font-size: 13px }
+  .live-card .rate { font-size: 12px }
   .views { margin-bottom: 16px; gap: 0 }
   .views button { font-size: clamp(11px,3vw,14px); padding: 10px 1.9vw }
   .features { grid-template-columns: 1fr; gap: 30px; max-width: 520px }
