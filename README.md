@@ -18,7 +18,7 @@ The experimental Windows x64 ZIP contains `Hardline.exe` and a setup note. It re
 
 ## Versioning and releases
 
-The release workflow runs on pushes to `main` and from Actions → Release → Run workflow. It checks the version in `Cargo.toml` and synchronizes Tauri and `Cargo.lock`. If that version has already been released, it increments the patch number and commits the synchronized version files. To choose a minor or major release, set the desired version in `Cargo.toml` and push it before that version has a release tag.
+Iterate on a local branch. Publish only after explicit release approval. The release workflow runs on matching code or configuration pushes to `main` and from Actions → Release → Run workflow. It checks the version in `Cargo.toml` and synchronizes Tauri and `Cargo.lock`. If that version has already been released, it increments the patch number and commits the synchronized version files. To choose a minor or major release, set the desired version in `Cargo.toml` and push it before that version has a release tag.
 
 The workflow validates the project, builds the Apple Silicon app and Windows ZIP, tags the release, and uploads both assets. To update the separate Homebrew tap automatically, configure the `HOMEBREW_TAP_TOKEN` Actions secret with a fine-grained token limited to `felipepkgs/homebrew-hardline` and `Contents: read and write`. Without it, the release still publishes and the tap needs a manual checksum/version update.
 
@@ -53,7 +53,9 @@ The browser check needs Google Chrome installed. It exercises the rendered UI wi
 ## Features
 
 - Add magnet links with the Add button, paste with Command-V on macOS or Ctrl-V on Windows, drop links, or import `.torrent` files.
-- Change the remembered theme, download folder, new-torrent seeding default and completion notification preference in Settings.
+- Choose Liquid Glass (default), Directive, Finch or Construct in Settings. Adjust Glass opacity without dimming text or controls.
+- Set a folder for new downloads, default seeding and completion notifications. Existing downloads keep their destinations.
+- Choose 64 peers per torrent (default) or 128. Higher limits can exhaust open files and sockets. Restart Hardline to apply a new limit to existing transfers.
 - Toggle seeding for individual downloads. Completed downloads stay marked complete.
 - Reveal files or remove a torrent while keeping its files. Delete uses Trash or Recycle Bin for files the app can verify it created exclusively.
 - Close the macOS window to leave the app and its transfers running. Reopen Hardline from the Dock. Quit Hardline to stop the session.
@@ -66,13 +68,4 @@ The [screenshot gallery](docs/screenshots/README.md) includes the Directive, Fin
 
 ## Verification
 
-On arm64 macOS 27.3:
-
-- `cargo test --locked`: passed two tests, including a two-torrent local transfer, magnet and `.torrent` ingestion, duplicate prevention, pause/resume, saved seeding, a completed torrent serving a second local peer after restart, deletion and preservation of a neighboring file.
-- `cargo clippy --locked --all-targets -- -D warnings`: passed.
-- `cargo fmt --check`: passed.
-- `node tests/frontend.cjs`: passed all three themes at 390 and 900 px, bundled image loading, aligned progress bars, focus retention, hint cycling with reduced motion, and seeding controls.
-- Release bundle: arm64, 16.86 MiB, ad-hoc signed. No notarization.
-- Windows, notification delivery/clicks through macOS Notification Center, Dock reopening, idle memory, and archive/icon appearance on a real display have not been independently measured.
-
-See [HARDLINE.md](HARDLINE.md) for the product requirements and [HANDOFF.md](HANDOFF.md) for implementation notes.
+Run the local checks above and `python3 -m unittest tests.test_release_version`. The frontend suite uses fixture data. Native glass, notification clicks, Dock reopening and Windows behavior require platform checks. See [HARDLINE.md](HARDLINE.md) for requirements and [HANDOFF.md](HANDOFF.md) for implementation notes.

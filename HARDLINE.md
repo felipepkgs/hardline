@@ -1,6 +1,6 @@
 # Build Hardline
 
-Build a lightweight Rust BitTorrent desktop client. Start by opening the adjacent torrent-client-prototype.html, our approved interaction and visual reference. Inspect the workspace and proceed through implementation, a runnable release build, and verification.
+Hardline is a lightweight Rust BitTorrent desktop client. The original HTML prototype is a historical reference. Use the desktop UI in ui/ and the requirements below for current behavior.
 
 ## Platform and architecture
 
@@ -13,6 +13,9 @@ Rust owns the session, settings, filesystem operations and completion events. Th
 - One real, persistent queue. Accept magnet links by drop, paste or Add, and .torrent files by drop or picker. Keep a visible drop area and accept drops anywhere. Deduplicate matching info hashes.
 - Choose and remember a default destination. Changes affect future downloads. Preserve existing torrents' destinations.
 - Show payload icon, name, status, progress, downloaded/total size and transfer speed. Display “Finding metadata” while resolving. Keep a fixed progress column. Support pause, resume and reveal in Finder or Explorer.
+- Clamp titles to two lines and retain the full name for assistive technology and the actions dialog. Use KiB/s below 2 MiB/s and one decimal place in MiB/s above or at that threshold.
+- Show the recovery step inline and keep technical details in Actions. On retry, verify recorded file identities before reopening storage.
+- Default to 64 peers per torrent. Warn about file limits when selecting 128. Existing handles retain their limits until restarted.
 - Seed after completion defaults off. Copy the global preference into each new torrent, allow individual overrides from the list, and persist them. Turning off seeding on a completed row stops its uploads. Ordinary uploads during download are expected. Completed torrents stay visibly complete while seeding.
 - Native completion notifications default on. Deliver once at completion, including when seeding continues. Never notify again on reopen or recheck. Clicking reveals the download.
 - “Remove from list” stops and forgets the torrent and keeps its data. “Remove and delete files…” confirms by torrent name and preferably moves owned data to Trash or Recycle Bin. Validate paths against that torrent’s recorded destination. Protect unrelated or shared files and the download root.
@@ -20,7 +23,7 @@ Rust owns the session, settings, filesystem operations and completion events. Th
 
 ## Visual design
 
-Match the supplied prototype. Use one compact list across three persistent themes. Directive defaults to off-white, crisp borders, restrained mono type and red payload icons. Finch uses dark surfaces, geometric Futura-style type, yellow outlined controls and mono metrics. Construct uses green terminal type, a generous shared left inset, and a background tint without a left border for completed rows. Mark completion with a check and tint. Keep the visible drop area and omit fictional system headlines and monitoring panels.
+Use one compact list across four persistent themes. Liquid Glass is the default, following system appearance with adjustable background opacity and native material on macOS. Keep text and controls legible at every setting. Directive uses off-white, crisp borders, restrained mono type and red payload icons. Finch uses dark surfaces, geometric Futura-style type, yellow outlined controls and mono metrics. Construct uses green terminal type, a generous shared left inset, and a background tint without a left border for completed rows. Mark completion with a check and tint. Keep the visible drop area and omit fictional system headlines and monitoring panels.
 
 Bundle offline Icons8 assets under suitable redistribution terms, with linked attribution in About. Prototype symbols are placeholders. Use redistributable or system fonts with local fallbacks.
 
