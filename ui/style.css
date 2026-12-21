@@ -29,10 +29,10 @@ body {
 
 /* Themes */
 @font-face {
-  font-family: Jost;
-  src: url("fonts/jost.ttf") format("truetype");
+  font-family: Tiny5;
+  src: url("fonts/tiny5.ttf") format("truetype");
   font-style: normal;
-  font-weight: 100 900;
+  font-weight: 400;
 }
 
 [data-theme=directive] .primary { background: var(--ink) }
@@ -47,11 +47,13 @@ body[data-theme=finch] {
   --done: var(--accent);
   --error: #ffacac;
   --rule: #46555e;
-  --face: Jost, Futura, "Avenir Next", "Segoe UI", sans-serif;
+  --face: Tiny5, Menlo, Consolas, monospace;
   --mono: var(--face);
   --radius: 9px;
   background: radial-gradient(ellipse at top left,#253038,transparent 65%),var(--paper);
   color-scheme: dark;
+  font-size: 16px;
+  letter-spacing: .045em;
 }
 [data-theme=finch] button:not(.primary,.danger,#hint,#about,.drop) {
   color: var(--accent);
@@ -61,6 +63,9 @@ body[data-theme=finch] {
 [data-theme=finch] :is(h1,h2,h3,button,strong,.done .status,.failure,[role=alert]) {
   font-weight: 400;
 }
+[data-theme=finch] :is(h1,h2) { letter-spacing: .1em; text-transform: uppercase }
+[data-theme=finch] h1 { font-size: 24px }
+[data-theme=finch] :is(button,small,footer,.track,output) { font-size: 14px; letter-spacing: inherit }
 body[data-theme=construct] {
   --paper: #020906;
   --ink: #8ee5a4;
@@ -277,6 +282,8 @@ dialog.settings { width: min(640px,94vw) }
   header { gap: 4px }
   h1 { font-size: 18px }
   header button { padding: 7px; font-size: 12px }
+  [data-theme=finch] h1 { font-size: 18px }
+  [data-theme=finch] header button { font-size: 12px }
   .drop small { display: block; margin: 3px 0 0 }
   article { grid-template-columns: 20px minmax(0,1fr) 68px 32px; gap: 7px }
   .payload { width: 20px }
