@@ -100,7 +100,9 @@ function render(s) {
     row.classList.toggle("done",t.done);
     const img = row.querySelector("img");
     const iconName = icon[t.kind] || icon.Unknown;
-    const src = "icons/" + (document.body.dataset.theme === "finch" ? "finch-" + iconName : iconName) + ".svg";
+    const theme = document.body.dataset.theme;
+    const prefix = theme === "finch" ? "finch-" : theme === "liquidglass" ? "glass-" : "";
+    const src = "icons/" + prefix + iconName + ".svg";
     if (img.getAttribute("src") !== src) img.src = src;
     const title = row.querySelector("strong");
     title.textContent = t.name; title.title = t.name; title.setAttribute("aria-label",t.name);

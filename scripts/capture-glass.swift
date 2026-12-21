@@ -13,40 +13,19 @@ func capture(_ arguments: [String]) throws {
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 let screen = NSScreen.screens[0].frame
-let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, 0) as? [[String: Any]] ?? []
-// Capture only the primary display's wallpaper, even when Finder icons are visible.
-guard screen.width >= 900, screen.height >= 700,
-  let wallpaper = windows.first(where: { window in
-    guard let pid = window[kCGWindowOwnerPID as String] as? Int32,
-      let bounds = window[kCGWindowBounds as String] as? NSDictionary
-    else { return false }
-    return NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
-      == "com.apple.wallpaper.agent"
-      && CGRect(dictionaryRepresentation: bounds) == screen
-  }), let id = wallpaper[kCGWindowNumber as String] as? Int
-else {
-  print("No primary wallpaper window or screen smaller than 900 × 700.")
+guard screen.width >= 900, screen.height >= 700 else {
+  print("Primary display is smaller than 900 × 700 points.")
   exit(1)
 }
 let output = "target/glass-preview.png"
-let background = "target/glass-wallpaper.png"
-try capture(["-o", "-l\(id)", background])
-guard let image = NSImage(contentsOfFile: background) else { exit(1) }
 let x = Int((screen.width - 900) / 2)
 let y = Int((screen.height - 700) / 2)
 let rect = NSRect(x: x, y: Int(screen.height) - y - 700, width: 900, height: 700)
-let bg = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
-let base = NSView(frame: NSRect(origin: .zero, size: rect.size))
-base.wantsLayer = true
-base.layer?.contents = image
-base.layer?.contentsGravity = .resizeAspectFill
-bg.contentView = base
-bg.level = .floating
-bg.orderFrontRegardless()
 let win = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
 win.isOpaque = false
 win.backgroundColor = .clear
 win.level = .floating
+win.hasShadow = false
 let config = WKWebViewConfiguration()
 let js = """
   window.__TAURI__={core:{invoke:async()=>({mac:true,version:'0.1.4',settings:{theme:'liquidglass',opacity:60,folder:'/Users/example/Downloads/Torrents',peer_limit:64,notify:true,seed:false},items:[
@@ -59,9 +38,9 @@ let js = """
   """
 config.userContentController.addUserScript(
   WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-let web = WKWebView(frame: base.bounds, configuration: config)
+let web = WKWebView(frame: NSRect(origin: .zero, size: rect.size), configuration: config)
 web.setValue(false, forKey: "drawsBackground")
-let glass = NSGlassEffectView(frame: base.bounds)
+let glass = NSGlassEffectView(frame: NSRect(origin: .zero, size: rect.size))
 glass.cornerRadius = 0
 win.contentView = glass
 glass.contentView = web
