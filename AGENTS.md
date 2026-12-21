@@ -23,7 +23,7 @@ Use this for the Pages gallery or a promotional screenshot. Never open the insta
      target/capture-glass
    ```
 
-3. Inspect `target/glass-preview.png` at full size. Expect the app alone, wallpaper showing through at 60% UI opacity, Sintel at 68%, completed 0 A.D., Atlas of the Pacific with pending size, and Field recordings with a missing-folder error. The only folder should be `/Users/example/Downloads/Torrents`. Reject any personal data, overlays, desktop margins or blank backgrounds.
+3. Inspect `target/glass-preview.png` at full size. Verify the app-only crop, wallpaper visible through the glass, fictional data, and no personal data or desktop margins. The fixture and its validation live in `scripts/capture-glass.swift`.
 4. If capture fails, ignore stale output. Check permissions and display size. If the fictional queue check fails, compare the script's snapshot with the current frontend fields and speed formatting. Never fall back to a full desktop screenshot.
 5. Only for a requested Pages update, copy the verified PNG to `docs/screenshots/hardline-glass-golden-gate.png`. Check both URLs and alt text in `docs/index.html`, bump both image query strings together and verify theme switching back to Glass. Keep rounded corners in Pages CSS. Never commit the raw wallpaper or add a separate transfer overlay. No app release is needed.
 
