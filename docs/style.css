@@ -78,7 +78,6 @@ p,small,footer span { color: var(--muted) }
 }
 .window img { display: block; width: 100%; height: auto }
 
-.window[data-view=settings] { background: #adb0b9 }
 .features {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -88,18 +87,14 @@ p,small,footer span { color: var(--muted) }
 h2 { font-size: clamp(44px,5vw,72px); margin-bottom: 24px }
 h3 { font-size: 20px; letter-spacing: -.03em; margin: 24px 0 4px }
 .features p { max-width: 46ch }
-.transfer {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 8px;
-  margin: 6px 0 34px;
-  font: 14px/1.5 var(--mono);
-  font-variant-numeric: tabular-nums;
-}
-figcaption { font: 600 16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif }
-.transfer small:last-child { text-align: right }
-.transfer-progress { grid-column: 1/-1; height: 7px; background: var(--rule); border-radius: 7px; overflow: hidden }
-.transfer-progress b { display: block; width: 68%; height: 100%; background: var(--accent) }
+.install { background: #f5ede4; padding: clamp(54px,7vw,96px) 0 }
+.install .wrap { max-width: 730px }
+.command { margin: 14px 0; padding: 12px 14px 12px 22px; background: var(--paper); border-radius: 14px; justify-content: space-between }
+code { font: .9em/1.6 var(--mono); overflow-wrap: anywhere }
+details { border-top: 1px solid var(--rule); padding: 20px 0 }
+details:first-of-type { margin-top: 34px }
+summary { font-weight: 600 }
+details p { padding-top: 10px }
 @media (hover:hover) and (pointer:fine) {
   nav a:hover,footer a:hover,.actions a:not(.download):hover { color: var(--accent) }
   .download:hover { background: #991427 }
@@ -108,7 +103,6 @@ figcaption { font: 600 16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans
 @media (prefers-reduced-motion:no-preference) {
   button,.download { transition: transform 120ms ease-out,background-color 150ms ease-out,color 150ms ease-out }
   button:active:not(:focus-visible),.download:active:not(:focus-visible) { transform: scale(.97) }
-  .track b { transition: width .5s linear }
 }
 @media (max-width:760px) {
   header,footer { padding-block: 16px; gap: 12px; font-size: 13px }
