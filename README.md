@@ -46,6 +46,7 @@ For frontend checks, install the local test tools and run:
 ```sh
 npm install --prefix target/qa --no-audit --no-fund @tauri-apps/cli@2 playwright-core
 node tests/frontend.cjs
+node tests/benchmark.cjs
 ```
 
 The browser check needs Google Chrome installed. It exercises the rendered UI with mock Rust commands. The Rust loopback test uses only temporary directories, a local tracker and local peers.
@@ -53,6 +54,11 @@ The browser check needs Google Chrome installed. It exercises the rendered UI wi
 ## Features
 
 - Add magnet links with the Add button, paste with Command-V on macOS or Ctrl-V on Windows, drop links, or import `.torrent` files.
+- For multi-file torrents, open the row marked **Choose files** and select files before downloading. Skipped files can appear as placeholders or contain shared pieces.
+- Use **Controls** to pause the queue or toggle slow mode. Resuming leaves individually paused downloads alone. Slow mode caps downloads at 512 KiB/s and uploads at 128 KiB/s until restart, respecting lower settings.
+- Use the row menu to change priority, download now or inspect peers, connected seeds, destination and share ratio. The Dock reports combined progress for active downloads on macOS.
+- Set global speed limits, seed minutes and share ratio in Settings. Zero disables each limit. Ratio uses uploaded bytes divided by selected size. The first seeding limit reached stops seeding.
+- Open an associated magnet or torrent and confirm it in Hardline. On Windows, optionally run `./scripts/register-windows.ps1 -Executable C:\Apps\Hardline\hardline.exe` with your extracted executable path, then choose Hardline in Default apps. Register again if you move the executable.
 - Choose Liquid Glass (default), Directive, Finch or Construct in Settings. Adjust Glass opacity without dimming text or controls.
 - Set a folder for new downloads, default seeding and completion notifications. Existing downloads keep their destinations.
 - Choose 64 peers per torrent (default) or 128. Higher limits can exhaust open files and sockets. Restart Hardline to apply a new limit to existing transfers.

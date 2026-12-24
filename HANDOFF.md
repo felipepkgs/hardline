@@ -11,8 +11,16 @@ Read [HARDLINE.md](HARDLINE.md) for app requirements and [AGENTS.md](AGENTS.md) 
 - The capture helper layers the wallpaper behind the preview. The Swift helper, browser checks and historical HTML prototype use `tests/fixtures/demo-queue.js`. Follow [AGENTS.md](AGENTS.md) for capture and inspection.
 - The macOS app is the supported target. Windows runtime behavior still needs verification on Windows.
 
-## Queue and delivery branch
+## Download controls on feature/download-control
 
-- Active downloads default to three. Seeding, checks and metadata resolution are separate. Free space is checked before file reservation. Reconnected folders go through ownership checks again.
-- Use Cmd/Ctrl+F to filter, arrows to select a row, Space to pause/resume and Enter for actions. Active rates replace footer hints.
-- v0.1.8 is published. The public tap was updated manually. Configure HOMEBREW_TAP_TOKEN for future automatic tap updates. This branch switches releases to manual dispatch on main. Wait for explicit release approval.
+- Queue order now determines priority. The scheduler in `src/scheduler.rs` handles slots, upload counters, seeding limits and Dock progress. Metadata checks and seeding do not consume download slots.
+- The file picker stores original torrent indices, including gaps for padding. The engine can open every path, so keep reservation and identity checks for skipped files. Only the selected payload counts toward the free space estimate. Allow extra space for shared pieces.
+- Connected seeds provide a lower bound on availability. The engine exposes no peer piece maps here. A swarm without a connected seed may still contain every piece.
+- Use Cmd/Ctrl+F to filter, arrows to select, Space to pause or resume, and Enter for actions. Right-click opens native commands.
+- Local checks include a loopback selective transfer and the exFAT test on /Volumes/Felipe with simulated identity change. Physical unplug and reconnect, native Dock progress, menus, cold and warm opens, and Windows registration need hands-on testing after build approval.
+- Run `node tests/benchmark.cjs` after the frontend setup. One Chrome sample with 60 fictional rows used 1.00% renderer task time and 2.9 MiB of JS heap over 5.1 seconds. For the Rust sample run `cargo test --locked --config 'target.aarch64-apple-darwin.runner = ["/usr/bin/time", "-l"]' benchmark_queue -- --ignored --nocapture`. With 60 paused entries the first snapshot took 4.3 ms and peak test RSS was 13.9 MiB. Measure the packaged application separately.
+
+## Deferred GitHub work
+
+- The reported Release prepare job never acquired its macos-15 runner. GitHub reported ARM64 capacity pressure and internal error correlation ID 3a941ac6-b143-493d-9ee5-d74ecd39a8f0. Check the run and current tags before retrying after capacity recovers.
+- Review release version races, Node 20 action deprecations and tap token scope separately. No workflow or Homebrew changes in this iteration. Wait for explicit release approval.
