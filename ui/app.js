@@ -36,7 +36,7 @@ function errorMessage(err) {
 async function run(fn) { try { await fn(); } catch (err) { errorMessage(err); } }
 function dialog(title) {
   content.scrollTop = 0;
-  panel.classList.remove("settings");
+  panel.classList.remove("settings","transfer","picker");
   $(".dialog-actions .primary")?.remove();
   $("#close").textContent = "Close";
   $("#panel-title").textContent = title;
@@ -112,8 +112,7 @@ document.addEventListener("keydown", e => {
 });
 function render(s) {
   current = s;
-  $("#controls").disabled = false;
-  $("#controls").textContent = [s.suspended && "Paused",s.settings.slow && "Slow"].filter(Boolean).join(" · ") || "Controls…";
+  queueControls(s);
   $("#about").disabled = false;
   if (!panel.open || !panel.classList.contains("settings")) appearance(s.settings);
   document.body.dataset.platform = s.mac ? "mac" : "other";
@@ -136,7 +135,7 @@ function render(s) {
       row.tabIndex = 0;
       row.onkeydown = e => {
         if (e.target !== row || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
-        if (e.key === "Enter") actions(t.id);
+        if (e.key === "Enter") { e.preventDefault(); actions(t.id); return; }
         if (e.key !== " ") return;
         e.preventDefault();
         const item = current.items.find(x=>x.id===t.id);
@@ -185,7 +184,8 @@ function render(s) {
     const failed = Boolean(t.error) && t.status !== "Removal pending";
     status.hidden = failed;
     const more = row.querySelector(".more");
-    more.textContent = t.choosing ? "☑" : "•••";
+    if (t.choosing && !more.firstElementChild) more.replaceChildren(glyph("choose"));
+    if (!t.choosing && more.firstElementChild) more.textContent = "•••";
     status.textContent = t.status;
     row.dataset.status = failed ? "failed" : t.done ? "complete" : t.paused || t.status === "Queued" ? "paused" : "active";
     const failure = row.querySelector(".failure");
@@ -231,18 +231,62 @@ function addDialog() {
   });
   form.querySelector("input").focus();
 }
-$("#controls").onclick = () => {
-  dialog("Transfer queue");
-  async function control(action) {
-    await invoke("control",{action});
-    panel.close();
-    await refresh();
-  }
-  text("Resume all keeps individually paused transfers on hold.");
-  button(current.suspended ? "Resume all" : "Pause all", () => control(current.suspended ? "resume_all" : "pause_all"));
-  text("Slow mode caps downloads at 512 KiB/s and uploads at 128 KiB/s until restart. Lower limits still apply.");
-  button(current.settings.slow ? "Turn off slow mode" : "Turn on slow mode", () => control("slow"));
+const symbols = {
+  pause:"M8 5v14M16 5v14", resume:"M6 4l13 8-13 8Z",
+  retry:"M4 10a8 8 0 1 1 2 8M4 4v6h6",
+  seed:"M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5",
+  unseed:"M6 6h12v12H6Z",
+  now:"M12 3v13m-5-5 5 5 5-5M4 20h16",
+  up:"M12 20V4m-6 6 6-6 6 6", down:"M12 4v16m-6-6 6 6 6-6",
+  reveal:"M3 6a1 1 0 0 1 1-1h6l2 2h8a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM3 10h18",
+  forget:"M4 5h16M4 12h10M4 19h7m4-3h6",
+  trash:"M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7",
+  choose:"M4 4h16v16H4ZM8 12l3 3 5-6",
+  recheck:"M17 17l4 4M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0M8 11l2 2 4-4",
+  slow:"M4 18a9 9 0 1 1 16 0ZM8 10l4 5M12 7v1m6 2-1 1"
 };
+function glyph(key) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg","svg");
+  svg.setAttribute("viewBox","0 0 24 24");
+  svg.setAttribute("aria-hidden","true");
+  svg.classList.add("glyph");
+  const path = document.createElementNS(svg.namespaceURI,"path");
+  path.setAttribute("d",symbols[key]);
+  svg.append(path);
+  return svg;
+}
+
+const pauseAll = $("#controls"), slowMode = $("#slow");
+function queueControls(s) {
+  function update(el,active,key,label,help) {
+    const state = el === pauseAll ? "Paused" : "Slow";
+    const name = active ? state+" · "+label : label;
+    if (el.getAttribute("aria-label") === name) return;
+    el.disabled = false;
+    el.setAttribute("aria-label",name);
+    el.classList.toggle("active",Boolean(active));
+    el.title = label+" · "+help;
+    el.replaceChildren(glyph(key));
+    if (active) el.append(state);
+  }
+  update(pauseAll,s.suspended,s.suspended ? "resume":"pause",s.suspended ? "Resume all":"Pause all",
+    "Individually paused transfers stay paused when the queue resumes");
+  update(slowMode,s.settings.slow,"slow",s.settings.slow ? "Turn off slow mode":"Turn on slow mode",
+    "Until restart · ↓ 512 KiB/s · ↑ 128 KiB/s · Lower limits still apply");
+}
+for (const el of [pauseAll,slowMode]) {
+  el.onclick = () => run(async()=>{
+    if (el.getAttribute("aria-busy")==="true") return;
+    el.setAttribute("aria-busy","true");
+    try {
+      await invoke("control",{action:el===slowMode ? "slow" : current.suspended ? "resume_all":"pause_all"});
+      await refresh();
+    } finally { el.removeAttribute("aria-busy"); }
+  });
+}
+function canPrioritize(t) {
+  return !current.suspended && !t.done && !t.choosing && !t.error && (t.status==="Queued" || t.status==="Paused");
+}
 
 let menu;
 async function contextMenu(id) {
@@ -254,7 +298,7 @@ async function contextMenu(id) {
   }
   if (!t.done && !t.error && !t.choosing && t.status !== "Removal pending") {
     command(t.paused ? "Resume" : "Pause",t.paused ? "resume" : "pause");
-    if (!current.suspended) command("Download now","now");
+    if (canPrioritize(t)) command("Download now","now");
   }
   if (!t.choosing) command(current.mac ? "Reveal in Finder" : "Reveal in Explorer","reveal");
   await menu?.close();
@@ -266,70 +310,142 @@ async function selectFiles(id,trigger) {
   const files = await invoke("choices",{id});
   if (!panel.open || !trigger.isConnected || !files.length) return;
   dialog("Choose files");
-  text("Skipped files can appear as placeholders or contain pieces shared with selected files.");
-  const boxes = [];
-  button("Select all",()=>boxes.forEach(b=>b.checked=true));
-  button("Clear",()=>boxes.forEach(b=>b.checked=false));
-  for (const file of files) {
+  panel.classList.add("picker");
+  content.append($("#file-picker").content.cloneNode(true));
+  const list = $("#file-list"), filter = $("#file-filter"), summary = $("#selection");
+  const folders = new Map();
+  const rows = files.map(file=>{
+    const parts = file.path.split(/[\\/]/);
+    const name = parts.pop(), folder = parts.join("/");
+    let group = folders.get(folder);
+    if (folder && !group) {
+      group = document.createElement("details");
+      group.open = true;
+      const heading = document.createElement("summary");
+      heading.textContent = folder;
+      group.append(heading);
+      folders.set(folder,group);
+      list.append(group);
+    }
     const label = document.createElement("label");
     label.className = "check file-choice";
     const box = document.createElement("input");
     box.type = "checkbox";
     box.checked = true;
-    boxes.push(box);
-    label.append(box,file.path+" · "+bytes(file.bytes));
-    content.append(label);
+    const size = document.createElement("small");
+    size.textContent = bytes(file.bytes);
+    label.append(box,name,size);
+    (group || list).append(label);
+    return {file,box,label};
+  });
+  function update() {
+    let count = 0, total = 0;
+    for (const {file,box} of rows) if (box.checked) { count++; total+=file.bytes; }
+    summary.textContent = count+" of "+files.length+" selected · "+bytes(total);
+    $("#selection-error").hidden = count>0;
   }
+  filter.oninput = () => {
+    const query = filter.value.trim().toLowerCase();
+    let matches = 0;
+    for (const {file,label} of rows) {
+      label.hidden = !file.path.toLowerCase().includes(query);
+      if (!label.hidden) matches++;
+    }
+    for (const group of folders.values()) {
+      group.hidden = !group.querySelector("label:not([hidden])");
+      if (query) group.open = true;
+    }
+    $("#no-files").hidden = matches>0;
+    $("#select-all").textContent = query ? "Select matches" : "Select all";
+    $("#clear-files").textContent = query ? "Clear matches" : "Clear";
+    list.scrollTop = 0;
+  };
+  for (const key of ["select-all","clear-files"]) {
+    $("#"+key).onclick = ()=>{
+      for (const {label,box} of rows) if (!label.hidden) box.checked = key==="select-all";
+      update();
+    };
+  }
+  list.onchange = update;
+  update();
   button("Download selected",async()=>{
-    const selection = files.filter((_,i)=>boxes[i].checked).map(f=>f.index);
-    if (!selection.length) throw Error("Select at least one file.");
+    const selection = rows.filter(r=>r.box.checked).map(r=>r.file.index);
+    if (!selection.length) { $("#select-all").focus(); return; }
     await invoke("choose",{id,selection});
     panel.close();
     await refresh();
   },$(".dialog-actions")).className = "primary";
+  filter.focus();
 }
 
 function actions(id) {
   const t = current.items.find(x => x.id === id);
   if (!t) return;
   dialog(t.name);
-  text(t.error?.summary || t.status);
+  panel.classList.add("transfer");
+  text(t.error?.summary || t.status).className = t.error ? "notice" : "transfer-status";
   if (t.error && t.error.details !== t.error.summary) text(t.error.details).className = "technical";
-  async function act(action) { await invoke("action",{id,action}); panel.close(); await refresh(); }
   if (t.root) {
-    text("Destination · "+t.root).className = "technical";
-    const ratio = t.total ? (t.uploaded/t.total).toFixed(2) : "—";
-    text(t.peers+" peers · "+t.seeders+" connected seeds · Ratio "+ratio+" · Uploaded "+bytes(t.uploaded));
-    if (!t.done) text("Availability · "+(t.seeders ? "At least one complete copy connected" : "Unknown"));
-    if (t.added) text("Added "+new Date(t.added*1000).toLocaleString());
+    const details = document.createElement("details");
+    const heading = document.createElement("summary");
+    heading.textContent = "Transfer details";
+    const stats = document.createElement("dl");
+    function stat(key,value) {
+      const term = document.createElement("dt"), data = document.createElement("dd");
+      term.textContent = key;
+      data.textContent = value;
+      stats.append(term,data);
+    }
+    stat("Peers",t.peers);
+    stat("Connected seeds",t.seeders);
+    if (!t.done) stat("Availability",t.seeders ? "Full copy online" : "Unknown");
+    stat("Share ratio",t.total ? (t.uploaded/t.total).toFixed(2) : "—");
+    stat("Uploaded",bytes(t.uploaded));
+    if (t.added) stat("Added",new Date(t.added*1000).toLocaleString());
+    stat("Destination",t.root);
+    details.append(heading,stats);
+    content.append(details);
   }
-  if (t.choosing) {
-    const choose = button("Choose files…",()=>selectFiles(id,choose));
-    choose.className = "primary";
-    choose.focus();
-  } else if (t.error?.recheck && t.status !== "Removal pending") {
-    text("Confirm this is the original drive and folder. Hardline will recheck all files in this torrent and may overwrite mismatched or incomplete data. Files with changed identities stay protected from Trash.");
-    button("Recheck and resume", () => act("recheck")).className = "primary";
-    $("#close").focus();
-  } else if (!t.done && t.status !== "Removal pending") {
-    const resume = t.paused || t.error;
-    button(t.error ? "Retry" : resume ? "Resume" : "Pause",() => act(resume ? "resume" : "pause"));
+  async function act(action) { await invoke("action",{id,action}); panel.close(); await refresh(); }
+  function command(key,label,fn) {
+    const item = button(label,fn || (()=>act(key)));
+    item.prepend(glyph(key));
+    return item;
   }
-  if (t.status !== "Removal pending") button(t.seed ? "Disable seeding after completion" : "Seed after completion",() => act(t.seed ? "unseed":"seed"));
-  if (t.status !== "Removal pending") {
+  const divider = ()=>content.append(document.createElement("hr"));
+  const pending = t.status==="Removal pending";
+  divider();
+  if (!pending) {
+    if (t.choosing) {
+      const choose = command("choose","Choose files…",()=>selectFiles(id,choose));
+      choose.focus();
+    } else if (t.error?.recheck) {
+      text("Confirm this is the original drive and folder. Hardline will recheck all files in this torrent and may overwrite mismatched or incomplete data. Files with changed identities stay protected from Trash.");
+      command("recheck","Recheck and resume");
+      $("#close").focus();
+    } else if (!t.done) {
+      if (t.error) command("retry","Retry",()=>act("resume"));
+      else command(t.paused ? "resume":"pause",t.paused ? "Resume":"Pause");
+    }
+    if (canPrioritize(t)) command("now","Download now");
+    command(t.seed ? "unseed":"seed",t.done ? (t.seed ? "Stop seeding":"Start seeding") :
+      (t.seed ? "Disable seeding after completion":"Seed after completion"));
+    if (!t.choosing) command("reveal",current.mac ? "Reveal in Finder":"Reveal in Explorer");
     const index = current.items.indexOf(t);
-    if (!t.done && !t.choosing && !t.error && !current.suspended) button("Download now",()=>act("now"));
-    if (index > 0) button("Move up",()=>act("up"));
-    if (index < current.items.length-1) button("Move down",()=>act("down"));
+    if (current.items.length>1) {
+      divider();
+      if (index>0) command("up","Move up");
+      if (index<current.items.length-1) command("down","Move down");
+    }
+    divider();
   }
-  if (!t.choosing) button(current.mac ? "Reveal in Finder" : "Reveal in Explorer",() => act("reveal"));
-  content.append(document.createElement("hr"));
-  button("Remove from list",() => act("forget"));
-  button("Remove and delete files…",() => {
+  command("forget","Remove from list");
+  if (!t.choosing) command("trash","Remove and delete files…",()=>{
     dialog("Delete downloaded files?");
     text("Move files owned by “" + t.name + "” to " + (current.mac ? "Trash" : "the Recycle Bin") + " and remove it from the queue?");
-    button("Delete files",() => act("trash")).className = "danger"; $("#close").focus();
-  }).className = "danger";
+    button("Delete files",()=>act("trash")).className="danger";
+    $("#close").focus();
+  }).className="danger";
 }
 function settings() {
   if (!current) return;
@@ -340,7 +456,26 @@ function settings() {
   content.append($("#preferences").content.cloneNode(true));
   const theme = $("#theme"), limit = $("#peer-limit"), opacity = $("#opacity");
   const limits = ["down_limit","up_limit","seed_minutes","ratio_limit"];
-  for (const key of limits) $("#"+key).value = draft[key] ?? 0;
+  for (const key of limits) {
+    const input = $("#"+key);
+    input.value = draft[key] || "";
+    input.placeholder = "Unlimited";
+    const error = document.createElement("small");
+    error.id = key+"-error";
+    error.className = "limit-error";
+    error.hidden = true;
+    input.setAttribute("aria-describedby",error.id);
+    input.parentElement.after(error);
+    input.oninput = () => {
+      const n = input.valueAsNumber;
+      const tooLow = (key==="down_limit" || key==="up_limit") && n>0 && n<16;
+      input.setCustomValidity(tooLow ? "Use at least 16 KiB/s or leave blank for unlimited." : "");
+      error.textContent = input.validationMessage;
+      error.hidden = input.validity.valid;
+      input.setAttribute("aria-invalid",String(!input.validity.valid));
+    };
+    input.onblur = () => { if (input.valueAsNumber===0) input.value=""; };
+  }
   theme.value = draft.theme;
   limit.value = String(draft.peer_limit);
   $("#downloads").value = String(draft.downloads ?? 3);
@@ -367,7 +502,7 @@ function settings() {
   button("Save",async () => {
     for (const key of limits) {
       const input = $("#"+key);
-      if (!input.reportValidity()) return;
+      if (!input.validity.valid) { input.focus(); input.scrollIntoView({block:"center"}); return; }
       draft[key] = Number(input.value);
     }
     draft.downloads = Number($("#downloads").value);

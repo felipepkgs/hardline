@@ -24,7 +24,10 @@
     <small id="shortcut">or paste a magnet link</small>
   </button>
   <section aria-labelledby="queue-title">
-    <div class="queuehead"><h2 id="queue-title">Transfer queue</h2><small id="count"></small><button id="controls" disabled>Controls…</button></div>
+    <div class="queuehead"><h2 id="queue-title">Transfer queue</h2><small id="count"></small><div class="queue-tools">
+      <button id="controls" disabled aria-label="Queue controls"></button>
+      <button id="slow" disabled aria-label="Slow mode"></button>
+    </div></div>
     <input hidden type="search" id="search" aria-label="Search transfers" placeholder="Search transfers">
     <div id="rows"></div>
     <p class="empty" id="empty">Loading queue…</p>
@@ -50,6 +53,14 @@
     <button class="more" aria-label="Torrent actions">•••</button>
     <div class="failure" hidden><span></span><button>Retry</button></div>
   </article>
+</template>
+<template id="file-picker">
+  <input type="search" id="file-filter" aria-label="Search files" placeholder="Search files and folders">
+  <div class="file-tools"><button id="select-all">Select all</button><button id="clear-files">Clear</button></div>
+  <div id="file-list"><p id="no-files" hidden>No matching files</p></div>
+  <output id="selection"></output>
+  <small role="alert" id="selection-error" hidden>Select at least one file.</small>
+  <small class="technical">Skipped files may appear as placeholders or contain shared pieces.</small>
 </template>
 <template id="preferences">
   <section>
@@ -89,7 +100,7 @@
   </section>
   <section>
     <h3>Transfer limits</h3>
-    <p>Zero means unlimited. Use at least 16 KiB/s for speed limits. Seeding stops at the first limit reached.</p>
+    <p>Leave blank for unlimited. Use at least 16 KiB/s for speed limits. Seeding stops at the first limit reached.</p>
     <label class="setting">Download (KiB/s)<input type="number" min="0" max="4194303" id="down_limit"></label>
     <label class="setting">Upload (KiB/s)<input type="number" min="0" max="4194303" id="up_limit"></label>
     <label class="setting">Seed time (minutes)<input type="number" min="0" max="4294967295" id="seed_minutes"></label>

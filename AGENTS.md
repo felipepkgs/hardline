@@ -7,6 +7,7 @@ Before building or changing the GitHub Pages site, read `DESIGN.md` if present.
 - Use HARDLINE.md for app requirements and HANDOFF.md for current work. Keep desktop styles in ui/ separate from the Pages preview in docs/.
 - Keep queue ownership, persistence and file checks in Rust. Never bypass identity checks on retry or deletion. Keep platform adapters target-gated.
 - Check all four themes at 390 and 900 px, light and dark Glass, keyboard focus, reduced motion, long names and readable recovery messages. Use fictional fixtures.
+- Include links to full-resolution screenshots when delivering UI features. Use fictional data, keep review captures under target/ and distinguish browser previews from native captures.
 - Run cargo fmt --check, cargo test --locked, cargo clippy --locked --all-targets -- -D warnings and node tests/frontend.cjs. Keep generated output under target/.
 - Commit locally on a working branch. Ask before building the app, bumping versions, tagging releases or changing Homebrew. Push approved Pages changes without asking again. Run the manual Release workflow on main only with explicit release approval. Use a distinct app identifier for standalone previews.
 

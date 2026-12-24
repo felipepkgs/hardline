@@ -54,8 +54,8 @@ The browser check needs Google Chrome installed. It exercises the rendered UI wi
 ## Features
 
 - Add magnet links with the Add button, paste with Command-V on macOS or Ctrl-V on Windows, drop links, or import `.torrent` files.
-- For multi-file torrents, open the row marked **Choose files** and select files before downloading. Skipped files can appear as placeholders or contain shared pieces.
-- Use **Controls** to pause the queue or toggle slow mode. Resuming leaves individually paused downloads alone. Slow mode caps downloads at 512 KiB/s and uploads at 128 KiB/s until restart, respecting lower settings.
+- For multi-file torrents, open the row marked **Choose files** and select files before downloading. Search by folder or file name. Bulk selection affects only matching files while searching. Skipped files can appear as placeholders or contain shared pieces.
+- Use the pause and speedometer buttons beside **Transfer queue** to pause all or toggle slow mode. Resuming leaves individually paused downloads alone. Slow mode caps downloads at 512 KiB/s and uploads at 128 KiB/s until restart, respecting lower settings.
 - Use the row menu to change priority, download now or inspect peers, connected seeds, destination and share ratio. The Dock reports combined progress for active downloads on macOS.
 - Set global speed limits, seed minutes and share ratio in Settings. Zero disables each limit. Ratio uses uploaded bytes divided by selected size. The first seeding limit reached stops seeding.
 - Open an associated magnet or torrent and confirm it in Hardline. On Windows, optionally run `./scripts/register-windows.ps1 -Executable C:\Apps\Hardline\hardline.exe` with your extracted executable path, then choose Hardline in Default apps. Register again if you move the executable.
