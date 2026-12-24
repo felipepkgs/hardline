@@ -3,15 +3,16 @@
 const frame = document.querySelector(".window");
 const screenshot = frame.querySelector("img");
 const glass = frame.href;
+const imageVersion = new URL(glass).search;
 const views = document.querySelectorAll(".views button");
 for (const button of views) {
   button.addEventListener("click", () => {
     const view = button.dataset.view;
     for (const other of views) other.setAttribute("aria-pressed", String(button === other));
-    frame.href = view === "liquidglass" ? glass : "screenshots/hardline-current-" + view + ".png?v=finch-machine-2";
+    frame.href = view === "liquidglass" ? glass : "screenshots/hardline-current-" + view + ".png" + imageVersion;
     screenshot.src = frame.href;
     screenshot.alt = view === "settings"
-      ? "Settings with background opacity and the warning for 128 peers"
+      ? "Liquid Glass settings with 85% opacity, three active downloads and 64 peers per torrent"
       : "Hardline in " + button.textContent + " with fictional transfers showing speed and progress";
   });
 }
