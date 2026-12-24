@@ -38,6 +38,12 @@ pub struct Settings {
     pub notify: bool,
     #[serde(default = "default_peer_limit")]
     pub peer_limit: usize,
+    #[serde(default = "default_downloads")]
+    pub downloads: usize,
+}
+
+fn default_downloads() -> usize {
+    3
 }
 
 fn default_peer_limit() -> usize {
@@ -188,6 +194,7 @@ impl Queue {
                     seed: false,
                     notify: true,
                     peer_limit: DEFAULT_PEER_LIMIT,
+                    downloads: default_downloads(),
                 },
                 items: vec![],
             },
@@ -199,6 +206,10 @@ impl Queue {
             store.settings.peer_limit = DEFAULT_PEER_LIMIT;
             atomic(&data.join("queue.json"), &serde_json::to_vec(&store)?)?;
         }
+        ensure!(
+            (1..=8).contains(&store.settings.downloads),
+            "Invalid download limit"
+        );
         ensure!(store.version == 2, "Unsupported queue version");
         let ids = store
             .items
@@ -231,6 +242,10 @@ impl Queue {
     }
 
     pub async fn settings(&self, mut settings: Settings) -> Result<()> {
+        ensure!(
+            (1..=8).contains(&settings.downloads),
+            "Choose 1 to 8 active downloads"
+        );
         ensure!(
             (60..=100).contains(&settings.opacity),
             "Choose opacity between 60% and 100%"
@@ -433,6 +448,7 @@ impl Queue {
             base.push(files::resolve_component(&name)?);
         }
         let mut paths = vec![];
+        let mut lengths = vec![];
         for f in list.info.iter_file_details() {
             if f.attrs().padding {
                 continue;
@@ -447,6 +463,7 @@ impl Queue {
             }
             files::safe_relative(&path)?;
             paths.push(path);
+            lengths.push(f.len);
         }
         ensure!(!paths.is_empty(), "Torrent has no downloadable files");
         let _writer = self.writer.lock().await;
@@ -465,6 +482,28 @@ impl Queue {
             base.clone()
         });
         let preparation = (|| -> Result<()> {
+            let mut required = 0u64;
+            for (path, length) in paths.iter().zip(lengths) {
+                let existing = if let Some(file) = e.files.iter().find(|f| &f.path == path) {
+                    fs::metadata(file.verify(&e.root)?)?.len()
+                } else {
+                    0
+                };
+                required = required
+                    .checked_add(length.saturating_sub(existing))
+                    .context("Invalid torrent size")?;
+            }
+            if required > 0 {
+                let free = fs2::available_space(&e.root).with_context(|| {
+                    format!("Cannot check free space in '{}'", e.root.display())
+                })?;
+                ensure!(
+                    required <= free,
+                    "Not enough space. Free at least {} MiB on '{}' and retry.",
+                    (required - free).div_ceil(1048576),
+                    e.root.display()
+                );
+            }
             for path in paths {
                 if let Some(file) = e.files.iter().find(|f| f.path == path) {
                     file.verify(&e.root)?;
@@ -515,7 +554,7 @@ impl Queue {
 
     pub async fn tick(&self) -> Result<()> {
         let _writer = self.writer.lock().await;
-        let handles = {
+        let mut handles = {
             let s = self.state.lock().await;
             s.store
                 .items
@@ -534,6 +573,9 @@ impl Queue {
                 })
                 .collect::<Vec<_>>()
         };
+        let mut slots = self.state.lock().await.store.settings.downloads;
+        // Keep live transfers ahead of waiting ones, then prefer older entries.
+        handles.sort_by_key(|(index, _, _, _, _, h)| (h.is_paused(), std::cmp::Reverse(*index)));
         for (index, id, seed, paused, completed, h) in handles {
             let stats = h.stats();
             if !matches!(
@@ -542,7 +584,14 @@ impl Queue {
             ) {
                 continue;
             }
-            let should_pause = if stats.finished { !seed } else { paused };
+            let should_pause = if stats.finished {
+                !seed
+            } else {
+                paused || slots == 0
+            };
+            if !stats.finished && !should_pause {
+                slots -= 1;
+            }
             let transition = if should_pause && !h.is_paused() {
                 self.session
                     .pause(&h)
@@ -584,6 +633,36 @@ impl Queue {
         Ok(())
     }
 
+    pub async fn recover_drives(self: &Arc<Self>, missing: &mut std::collections::HashSet<String>) {
+        let candidates = {
+            let s = self.state.lock().await;
+            s.store
+                .items
+                .iter()
+                .filter(|e| !e.paused && !e.removing && !e.files.is_empty())
+                .map(|e| (e.id.clone(), e.root.clone()))
+                .collect::<Vec<_>>()
+        };
+        missing.retain(|id| candidates.iter().any(|(key, _)| key == id));
+        let mut availability = HashMap::new();
+        for (id, root) in candidates {
+            match availability
+                .entry(root.clone())
+                .or_insert_with(|| root.try_exists().ok())
+            {
+                Some(false) => {
+                    missing.insert(id);
+                }
+                Some(true) if missing.remove(&id) => {
+                    if let Err(err) = self.action(id, "recover").await {
+                        eprintln!("Drive recovery failed: {err}");
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
     pub async fn snapshot(&self) -> Snapshot {
         let s = self.state.lock().await;
         let items = s
@@ -616,6 +695,11 @@ impl Queue {
                     .is_some_and(|v| matches!(v.state, TorrentStatsState::Initializing { .. }))
                 {
                     "Checking files"
+                } else if stats
+                    .as_ref()
+                    .is_some_and(|v| matches!(v.state, TorrentStatsState::Paused))
+                {
+                    "Queued"
                 } else if stats.is_none() {
                     "Finding metadata"
                 } else {
@@ -706,6 +790,23 @@ impl Queue {
                 return Ok(());
             }
             _ if e.removing => anyhow::bail!("Finish removal or remove the torrent from the list"),
+            "recover" => {
+                if e.paused || e.files.is_empty() {
+                    return Ok(());
+                }
+                let mut s = self.state.lock().await;
+                s.errors.remove(&id);
+                if let Some(task) = s.tasks.remove(&id) {
+                    task.abort();
+                }
+                let handle = s.handles.remove(&id);
+                drop(s);
+                if let Some(handle) = handle {
+                    self.session.delete(handle.id().into(), false).await?;
+                }
+                self.start(id).await;
+                return Ok(());
+            }
             "seed" => e.seed = true,
             "unseed" => e.seed = false,
             "pause" => e.paused = true,

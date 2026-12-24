@@ -13,11 +13,12 @@ async function main() {
     page.on("pageerror",e => errors.push(e.message));
     await page.addInitScript(({folder,items}) => {
       const settings = {theme:"liquidglass", opacity:85, peer_limit:64, folder,seed:false,notify:true};
+      window.demoItems = items;
       window.__TAURI__ = {core:{invoke:async (name,args) => {
         if (name === "snapshot") return structuredClone({settings,items,mac:true,version:"1.2.3"});
         if (name === "save_settings") return Object.assign(settings,args.settings);
         if (name === "add" || name === "drop_file") return "duplicate";
-        if (name === "action") { const t=items.find(i=>i.id===args.id); if (args.action==="seed") t.seed=true; if (args.action==="resume") { t.error=null; t.status="Checking files"; } return; }
+        if (name === "action") { const t=items.find(i=>i.id===args.id); if (args.action==="seed") t.seed=true; if (args.action==="pause") { t.paused=true; t.status="Paused"; } if (args.action==="resume") { t.paused=false; t.error=null; t.status="Downloading"; } return; }
         throw Error("Unexpected command " + name);
       }}};
     }, require("./fixtures/demo-queue.js"));
@@ -72,6 +73,23 @@ async function main() {
     assert.equal(await page.locator("#close").evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight),true);
     await page.keyboard.press("Escape");
     await page.emulateMedia({colorScheme:"light"});
+    assert.match(await page.locator("#rates").textContent(), /11\.8.*2\.9/);
+    assert.match(await page.locator(".details").first().textContent(), /min.*left/);
+    await page.keyboard.press("Control+f");
+    await page.locator("#search").fill("birdsong");
+    assert.equal(await page.locator("article:visible").count(),1);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Space");
+    await page.waitForFunction(()=>document.querySelector("article:not([hidden]) .status").textContent==="Paused");
+    await page.keyboard.press("Space");
+    await page.waitForFunction(()=>document.querySelector("article:not([hidden]) .status").textContent==="Downloading");
+    await page.keyboard.press("Enter");
+    assert.match(await page.locator("#panel-title").textContent(),/Birdsong/);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await page.evaluate(()=>{ window.savedItems=structuredClone(window.demoItems); window.demoItems.length=0; });
+    await page.clock.fastForward(1500);
+    await page.locator("#hint").waitFor();
     const hint = page.locator("#hint span");
     const first = await hint.textContent();
     await page.clock.fastForward(15100);
@@ -83,6 +101,8 @@ async function main() {
     await page.locator("#hint").focus();
     await page.keyboard.press("Enter");
     assert.notEqual(await hint.textContent(),held);
+    await page.evaluate(()=>window.demoItems.push(...window.savedItems));
+    await page.evaluate(()=>refresh());
     await page.locator(".more").first().focus();
     await page.clock.fastForward(2000);
     assert.equal(await page.locator(".more").first().evaluate(e => e === document.activeElement),true);
@@ -139,8 +159,8 @@ async function main() {
     assert.equal(await page.locator(".notice").isVisible(),true);
     await page.locator("#close").click();
     await page.locator("#add").click();
-    await page.locator("input").fill("magnet:?xt=urn:btih:0123456789012345678901234567890123456789");
-    await page.locator("input").press("Enter");
+    await page.locator("form input").fill("magnet:?xt=urn:btih:0123456789012345678901234567890123456789");
+    await page.locator("form input").press("Enter");
     await page.waitForFunction(() => !document.querySelector("#message").hidden);
     assert.equal(await page.locator("#message").textContent(),"Already downloading this");
     assert.equal(await page.locator("#panel").evaluate(e => e.open),false);
@@ -157,6 +177,21 @@ async function main() {
     await page.waitForFunction(() => !document.querySelector("#message").hidden);
     await page.locator("article.done .seed:visible").first().click();
     assert.equal(await page.locator("article.done .seed:visible").first().textContent(),"Seed on");
+    await page.evaluate(()=>{
+      const data = new DataTransfer();
+      for (const name of ["bad.txt","ok.torrent"]) data.items.add(new File(["demo"],name));
+      document.dispatchEvent(new DragEvent("drop",{dataTransfer:data,bubbles:true,cancelable:true}));
+    });
+    await page.waitForFunction(()=>document.querySelector("#message").textContent.includes("1 duplicates · 1 failed"));
+    for (const theme of ["liquidglass","directive","finch","construct"]) {
+      await page.evaluate(async theme=>{
+        const s=await window.__TAURI__.core.invoke("snapshot");
+        s.settings.theme=theme;
+        s.items=Object.keys(icon).map((kind,i)=>({...s.items[0],id:String(i),kind}));
+        render(s);
+        await Promise.all([...document.querySelectorAll("article img")].map(img=>img.decode()));
+      },theme);
+    }
     assert.deepEqual(errors,[]);
     console.log("Passed themes, opacity, compact settings, error recovery, speeds, titles, assets, duplicates, focus, hints and seeding.");
   } finally { await browser.close(); }

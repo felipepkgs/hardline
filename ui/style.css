@@ -314,3 +314,7 @@ dialog.settings { width: min(640px,94vw) }
   .dialog-actions { padding-block: 9px }
   .folder-setting { align-items: start }
 }
+
+#search { width: 100%; background: transparent; color: inherit; font: inherit; padding: 8px; border: 1px solid var(--rule); border-radius: var(--radius) }
+#rates { color: var(--accent); font-variant-numeric: tabular-nums; min-height: 3em }
+article:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
