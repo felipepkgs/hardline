@@ -85,7 +85,7 @@ pub fn explain_error(error: &anyhow::Error) -> Issue {
     if error.is::<files::ExfatMismatch>() {
         return Issue {
             summary:
-                "File identity changed on exFAT. Confirm the destination to recheck and resume."
+                "Could not match the original exFAT file by creation time. Review the destination before resuming."
                     .into(),
             details: error.to_string(),
             recheck: true,
@@ -543,6 +543,22 @@ impl Queue {
             .iter()
             .position(|e| e.id == id)
             .context("Removed")?;
+        // Check every attachment, including automatic remounts, under the writer lock.
+        let owned: std::collections::HashSet<_> = next.items[index]
+            .files
+            .iter()
+            .map(|file| next.items[index].root.join(&file.path))
+            .collect();
+        if !owned.is_empty() {
+            ensure!(
+                !next.items.iter().any(|other| other.id != id
+                    && other
+                        .files
+                        .iter()
+                        .any(|file| owned.contains(&other.root.join(&file.path)))),
+                "A file belongs to another transfer"
+            );
+        }
         let e = &mut next.items[index];
         e.name = name;
         e.kind = files::kind(&paths).into();
@@ -880,15 +896,6 @@ impl Queue {
                         && !s.handles.contains_key(&id)
                         && !s.tasks.contains_key(&id),
                     "Recheck is no longer available. Retry the transfer."
-                );
-                ensure!(
-                    !next.items.iter().any(|other| other.id != id
-                        && other.files.iter().any(|file| next.items[i]
-                            .files
-                            .iter()
-                            .any(|mine| other.root.join(&file.path)
-                                == next.items[i].root.join(&mine.path)))),
-                    "A file belongs to another transfer"
                 );
                 next.items[i].paused = false;
                 self.save(&next)?;
