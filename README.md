@@ -18,9 +18,9 @@ The experimental Windows x64 ZIP contains `Hardline.exe` and a setup note. It re
 
 ## Versioning and releases
 
-Iterate on a local branch. Publish only after explicit release approval. The release workflow runs on matching code or configuration pushes to `main` and from Actions → Release → Run workflow. It checks the version in `Cargo.toml` and synchronizes Tauri and `Cargo.lock`. If that version has already been released, it increments the patch number and commits the synchronized version files. To choose a minor or major release, set the desired version in `Cargo.toml` and push it before that version has a release tag.
+Iterate on a local branch. Publish only after explicit release approval. Run Actions → Release → Run workflow on `main` after approval. It checks the version in `Cargo.toml` and synchronizes Tauri and `Cargo.lock`. If that version has already been released, it increments the patch number and commits the synchronized version files. To choose a minor or major release, set the desired version in `Cargo.toml` and push it before that version has a release tag.
 
-The workflow validates the project, builds the Apple Silicon app and Windows ZIP, tags the release, and uploads both assets. To update the separate Homebrew tap automatically, configure the `HOMEBREW_TAP_TOKEN` Actions secret with a fine-grained token limited to `felipepkgs/homebrew-hardline` and `Contents: read and write`. Without it, the release still publishes and the tap needs a manual checksum/version update.
+The workflow validates the project, builds the Apple Silicon app and Windows ZIP, tags the release, and uploads both assets. To update the separate Homebrew tap automatically, configure the `HOMEBREW_TAP_TOKEN` Actions secret with a fine-grained token limited to `felipepkgs/homebrew-hardline` and `Contents: read and write`. The workflow compares both published ZIPs with the build artifacts and verifies the remote cask version and checksum. A missing token fails the tap step after publication.
 
 ## Requirements
 

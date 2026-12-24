@@ -119,8 +119,11 @@ fn main() {
             }
             app.manage(queue.clone());
             tauri::async_runtime::spawn(async move {
+                let mut missing = std::collections::HashSet::new();
+                let mut drives = tokio::time::interval(Duration::from_secs(5));
                 loop {
                     tokio::select! {
+                        _ = drives.tick() => queue.recover_drives(&mut missing).await,
                         _ = queue.session.cancellation_token().cancelled() => break,
                         _ = tokio::time::sleep(Duration::from_millis(400)) => {
                             if let Err(e) = queue.tick().await { eprintln!("Queue update failed: {e}"); }

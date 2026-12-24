@@ -86,7 +86,14 @@ async fn finish(q: &Queue) -> Result<()> {
     timeout(Duration::from_secs(40), async {
         loop {
             q.tick().await?;
-            let rows = q.snapshot().await.items;
+            let snapshot = q.snapshot().await;
+            let rows = snapshot.items;
+            assert!(
+                rows.iter()
+                    .filter(|row| row.status == "Downloading")
+                    .count()
+                    <= snapshot.settings.downloads
+            );
             for row in &rows {
                 ensure!(row.error.is_none(), "{}: {:?}", row.name, row.error);
             }
@@ -147,6 +154,10 @@ async fn loopback_transfer_restore_upload_and_removal() -> Result<()> {
         invalid.opacity = opacity;
         assert!(q.settings(invalid).await.is_err());
     }
+    assert_eq!(settings.downloads, 3);
+    settings.downloads = 0;
+    assert!(q.settings(settings.clone()).await.is_err());
+    settings.downloads = 1;
     settings.opacity = 93;
     settings.peer_limit = 128;
     q.settings(settings.clone()).await?;
@@ -194,8 +205,10 @@ async fn loopback_transfer_restore_upload_and_removal() -> Result<()> {
         }
     })
     .await?;
+    let mut missing = std::collections::HashSet::new();
+    q.recover_drives(&mut missing).await;
     fs::rename(detached, &second)?;
-    q.action(ids[1].clone(), "resume").await?;
+    q.recover_drives(&mut missing).await;
     let stored = fs::read(data.join("queue.json"))?;
     finish(&q).await?;
     assert_eq!(

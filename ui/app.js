@@ -63,6 +63,53 @@ function appearance(settings) {
   document.body.dataset.theme = settings.theme;
   document.body.style.setProperty("--opacity", settings.opacity + "%");
 }
+const averages = new Map();
+function eta(t) {
+  if (!t.down || t.paused || t.done || t.error || !t.total || t.status !== "Downloading") {
+    averages.delete(t.id);
+    return "";
+  }
+  const rate = (averages.get(t.id) ?? t.down) * .8 + t.down * .2;
+  averages.set(t.id,rate);
+  const minutes = Math.ceil((t.total-t.bytes)/(rate*1048576*60));
+  return " · " + (minutes < 2 ? "<2 min" : minutes < 60 ? minutes+" min" : Math.floor(minutes/60)+"h "+minutes%60+"m") + " left";
+}
+const search = $("#search");
+function filterRows() {
+  const query = search.value.trim().toLowerCase();
+  let matches = 0;
+  for (const row of rows.values()) {
+    row.hidden = !row.querySelector("strong").textContent.toLowerCase().includes(query);
+    if (!row.hidden) matches++;
+  }
+  $("#empty").hidden = matches > 0;
+  $("#empty").textContent = query ? "No matching transfers." : "No torrents yet.";
+}
+search.oninput = filterRows;
+document.addEventListener("keydown", e => {
+  if (panel.open || !current || e.isComposing) return;
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f") {
+    e.preventDefault();
+    search.hidden = false;
+    search.focus();
+    search.select();
+    return;
+  }
+  if (e.key === "Escape" && !search.hidden) {
+    search.hidden = true;
+    search.value = "";
+    filterRows();
+    $("#drop").focus();
+    return;
+  }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (["ArrowDown","ArrowUp"].includes(e.key) && (e.target === search || e.target.matches("article,body,#drop"))) {
+    const visible = [...document.querySelectorAll("article:not([hidden])")];
+    const index = visible.indexOf(e.target);
+    e.preventDefault();
+    visible[index < 0 ? 0 : index + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
+  }
+});
 function render(s) {
   current = s;
   $("#about").disabled = false;
@@ -72,17 +119,34 @@ function render(s) {
   $("#shortcut").textContent = "or paste a magnet with " + (s.mac ? "⌘V" : "Ctrl+V");
   $("#hint span").textContent = hints()[hintIndex];
   $("#count").textContent = s.items.length + (s.items.length === 1 ? " torrent" : " torrents");
-  $("#empty").hidden = s.items.length > 0;
-  $("#empty").textContent = "No torrents yet.";
+  const down = s.items.reduce((sum,t)=>sum+(t.down||0),0);
+  const up = s.items.reduce((sum,t)=>sum+(t.up||0),0);
+  $("#rates").hidden = !(down || up);
+  $("#rates").textContent = "↓ " + speed(down) + "  ↑ " + speed(up);
+  $("#hint").hidden = !$("#rates").hidden;
   const present = new Set(s.items.map(t => t.id));
-  for (const [id,row] of rows) if (!present.has(id)) { row.remove(); rows.delete(id); }
+  for (const [id,row] of rows) if (!present.has(id)) { row.remove(); rows.delete(id); averages.delete(id); }
   s.items.forEach((t,i) => {
     let row = rows.get(t.id);
     if (!row) {
       row = $("#row").content.firstElementChild.cloneNode(true);
       rows.set(t.id,row);
+      row.tabIndex = 0;
+      row.onkeydown = e => {
+        if (e.target !== row || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+        if (e.key === "Enter") actions(t.id);
+        if (e.key !== " ") return;
+        e.preventDefault();
+        const item = current.items.find(x=>x.id===t.id);
+        if (!item || item.done || item.error || item.status === "Removal pending") return;
+        run(async () => {
+          await invoke("action",{id:t.id,action:item.paused ? "resume":"pause"});
+          await refresh();
+        });
+      };
       const retry = row.querySelector(".failure button");
       retry.onclick = () => run(async () => {
+        if (current.items.find(item=>item.id===t.id)?.error?.recheck) return actions(t.id);
         retry.disabled = true;
         try {
           await invoke("action",{id:t.id,action:"resume"});
@@ -107,18 +171,20 @@ function render(s) {
     const title = row.querySelector("strong");
     title.textContent = t.name; title.title = t.name; title.setAttribute("aria-label",t.name);
     const transfer = t.total ? bytes(t.bytes) + " / " + bytes(t.total) : "Size pending";
-    const downSpeed = !t.done && !t.paused && !t.error ? " · ↓\u00a0" + speed(t.down) : "";
+    const downSpeed = !t.done && !t.paused && !t.error && t.status !== "Queued" ? " · ↓\u00a0" + speed(t.down) : "";
     const upload = !t.error && (t.up > 0 || (t.done && t.seed)) ? " · ↑\u00a0" + speed(t.up) : "";
-    row.querySelector(".details").textContent = t.kind + " · " + transfer + downSpeed + upload;
+    row.querySelector(".details").textContent = t.kind + " · " + transfer + downSpeed + upload + eta(t);
     const status = row.querySelector(".status");
     const failed = Boolean(t.error) && t.status !== "Removal pending";
     status.hidden = failed;
     status.textContent = t.status;
-    row.dataset.status = failed ? "failed" : t.done ? "complete" : t.paused ? "paused" : "active";
+    row.dataset.status = failed ? "failed" : t.done ? "complete" : t.paused || t.status === "Queued" ? "paused" : "active";
     const failure = row.querySelector(".failure");
     failure.hidden = !failed;
+    const retryButton = failure.querySelector("button");
+    retryButton.textContent = t.error?.recheck ? "Review…" : "Retry";
     failure.querySelector("span").textContent = t.error?.summary || "";
-    failure.querySelector("button").setAttribute("aria-label", "Retry " + t.name);
+    retryButton.setAttribute("aria-label", retryButton.textContent + " " + t.name);
     row.querySelector(".track").hidden = failed && !t.total;
     const percent = t.done ? 100 : t.total ? Math.min(99,Math.floor(100 * t.bytes/t.total)) : 0;
     row.querySelector(".track small").textContent = t.total ? percent + "%" : "—";
@@ -131,6 +197,7 @@ function render(s) {
     seed.setAttribute("aria-label","Seed " + t.name);
     row.querySelector(".more").setAttribute("aria-label","Actions for " + t.name);
   });
+  filterRows();
 }
 async function refresh() {
   if (refreshing) return;
@@ -162,7 +229,11 @@ function actions(id) {
   text(t.error?.summary || t.status);
   if (t.error && t.error.details !== t.error.summary) text(t.error.details).className = "technical";
   async function act(action) { await invoke("action",{id,action}); panel.close(); await refresh(); }
-  if (!t.done && t.status !== "Removal pending") {
+  if (t.error?.recheck && t.status !== "Removal pending") {
+    text("Confirm this is the original drive and folder. Hardline will recheck all files in this torrent and may overwrite mismatched or incomplete data. Files with changed identities stay protected from Trash.");
+    button("Recheck and resume", () => act("recheck")).className = "primary";
+    $("#close").focus();
+  } else if (!t.done && t.status !== "Removal pending") {
     const resume = t.paused || t.error;
     button(t.error ? "Retry" : resume ? "Resume" : "Pause",() => act(resume ? "resume" : "pause"));
   }
@@ -186,6 +257,7 @@ function settings() {
   const theme = $("#theme"), limit = $("#peer-limit"), opacity = $("#opacity");
   theme.value = draft.theme;
   limit.value = String(draft.peer_limit);
+  $("#downloads").value = String(draft.downloads ?? 3);
   opacity.value = String(draft.opacity);
   $("#auto-seed").checked = draft.seed;
   $("#notify").checked = draft.notify;
@@ -207,6 +279,7 @@ function settings() {
     if (path && theme.isConnected) { draft.folder = path; $("#chosen").textContent = path; }
   });
   button("Save",async () => {
+    draft.downloads = Number($("#downloads").value);
     draft.peer_limit = Number(limit.value);
     draft.seed = $("#auto-seed").checked;
     draft.notify = $("#notify").checked;
@@ -252,12 +325,28 @@ document.ondrop = e => {
   const link = (e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain")).trim();
   run(async () => {
     if (!files.length) { if (!link.startsWith("magnet:?")) throw Error("Drop a .torrent file or magnet link."); return add(link); }
+    let added = 0, duplicates = 0, failed = 0;
     for (const f of files) {
-      if (!f.name.toLowerCase().endsWith(".torrent") || f.size > 64*1024*1024) throw Error("Choose a .torrent file under 64 MiB.");
-      if (await invoke("drop_file",await f.arrayBuffer()) === "duplicate") toast("Already downloading this");
+      try {
+        if (!f.name.toLowerCase().endsWith(".torrent") || f.size > 64*1024*1024) throw Error("Choose a .torrent file under 64 MiB.");
+        if (await invoke("drop_file",await f.arrayBuffer()) === "duplicate") duplicates++;
+        else added++;
+      } catch (error) {
+        if (files.length === 1) throw error;
+        failed++;
+      }
     }
+    if (files.length > 1) toast(added+" added · "+duplicates+" duplicates · "+failed+" failed");
+    else if (duplicates) toast("Already downloading this");
     await refresh();
   });
 };
 run(refresh); scheduleHint();
-setInterval(() => { if (!document.hidden) run(refresh); },1000);
+let idleTicks = 0;
+setInterval(() => {
+  if (document.hidden) return;
+  const idle = current?.items.every(t=>t.paused || t.error || (t.done && !t.seed));
+  if (idle && ++idleTicks < 10) return;
+  idleTicks = 0;
+  run(refresh);
+},1000);
