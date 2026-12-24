@@ -1,19 +1,6 @@
 name: Release
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "build.rs"
-      - "tauri.conf.json"
-      - "src/**"
-      - "ui/**"
-      - "icons/**"
-      - "capabilities/**"
-      - "scripts/**"
-      - ".github/workflows/release.yml"
   workflow_dispatch:
 
 permissions:
@@ -25,6 +12,7 @@ concurrency:
 
 jobs:
   prepare:
+    if: github.ref == 'refs/heads/main'
     runs-on: macos-15
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -166,6 +154,17 @@ jobs:
               --title "Hardline v$VERSION" --generate-notes \
               --notes "Supported: Apple Silicon macOS. Experimental, runtime unverified: Windows x64 ZIP. The macOS app is ad-hoc signed, not notarized. The Windows ZIP uses the system WebView2 Runtime and includes an install note."
           fi
+      - name: Verify published downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh release download "v$VERSION" --dir published --pattern '*.zip'
+          for file in Hardline.app.zip Hardline-Windows-x64.zip; do
+            cmp "$file" "published/$file"
+            unzip -tq "published/$file"
+          done
       - name: Update Homebrew tap
         env:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
@@ -174,8 +173,8 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "$GH_TOKEN" ]]; then
-            echo "::warning::Set HOMEBREW_TAP_TOKEN to a fine-grained token for felipepkgs/homebrew-hardline with Contents: read and write."
-            exit 0
+            echo "::error::Set HOMEBREW_TAP_TOKEN to a fine-grained token for felipepkgs/homebrew-hardline with Contents: read and write."
+            exit 1
           fi
           SHA="$(shasum -a 256 Hardline.app.zip | awk '{print $1}')"
           git clone "https://x-access-token:$GH_TOKEN@github.com/felipepkgs/homebrew-hardline.git" tap
@@ -193,5 +192,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add Casks/hardline.rb
-          git commit -m "Bump hardline to v$VERSION"
-          git push
+          if ! git diff --cached --quiet; then
+            git commit -m "Bump hardline to v$VERSION"
+            git push
+          fi
+          gh api repos/felipepkgs/homebrew-hardline/contents/Casks/hardline.rb --jq .content | base64 --decode > ../published.rb
+          grep -Fx "  version \"$VERSION\"" ../published.rb
+          grep -Fx "  sha256 \"$SHA\"" ../published.rb
