@@ -1,3 +1,5 @@
+#[path = "scheduler.rs"]
+mod scheduler;
 use crate::{
     files::{self, OwnedFile},
     platform,
@@ -40,6 +42,16 @@ pub struct Settings {
     pub peer_limit: usize,
     #[serde(default = "default_downloads")]
     pub downloads: usize,
+    #[serde(default)]
+    pub down_limit: u32,
+    #[serde(default)]
+    pub up_limit: u32,
+    #[serde(default)]
+    pub ratio_limit: f64,
+    #[serde(default)]
+    pub seed_minutes: u32,
+    #[serde(skip_deserializing)]
+    pub slow: bool,
 }
 
 fn default_downloads() -> usize {
@@ -73,7 +85,7 @@ pub fn explain_error(error: &anyhow::Error) -> Issue {
     if error.is::<files::ExfatMismatch>() {
         return Issue {
             summary:
-                "File identity changed on exFAT. Confirm the destination to recheck and resume."
+                "Could not match the original exFAT file by creation time. Review the destination before resuming."
                     .into(),
             details: error.to_string(),
             recheck: true,
@@ -118,7 +130,24 @@ pub fn explain_error(error: &anyhow::Error) -> Issue {
 }
 
 #[derive(Clone, Serialize, Deserialize)]
+pub struct Choice {
+    index: usize,
+    path: PathBuf,
+    bytes: u64,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
 struct Entry {
+    #[serde(default)]
+    added: u64,
+    #[serde(default)]
+    waiting: Vec<Choice>,
+    #[serde(default)]
+    selected: Option<Vec<usize>>,
+    #[serde(default)]
+    seed_ms: u64,
+    #[serde(default)]
+    sent: u64,
     id: String,
     magnet: Option<String>,
     name: String,
@@ -134,6 +163,8 @@ struct Entry {
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Store {
+    #[serde(default)]
+    suspended: bool,
     version: u8,
     settings: Settings,
     items: Vec<Entry>,
@@ -144,6 +175,8 @@ struct State {
     handles: HashMap<String, Arc<ManagedTorrent>>,
     tasks: HashMap<String, tokio::task::JoinHandle<()>>,
     errors: HashMap<String, Issue>,
+    progress: Option<u64>,
+    meters: HashMap<String, scheduler::Meter>,
 }
 
 pub struct Queue {
@@ -170,6 +203,12 @@ fn atomic(path: &Path, bytes: &[u8]) -> Result<()> {
 
 #[derive(Serialize)]
 pub struct Row {
+    added: u64,
+    root: PathBuf,
+    peers: u32,
+    seeders: u32,
+    uploaded: u64,
+    choosing: bool,
     id: String,
     name: String,
     kind: String,
@@ -186,6 +225,7 @@ pub struct Row {
 
 #[derive(Serialize)]
 pub struct Snapshot {
+    suspended: bool,
     pub settings: Settings,
     items: Vec<Row>,
     mac: bool,
@@ -199,6 +239,7 @@ impl Queue {
             Ok(bytes) => serde_json::from_slice(&bytes).context("Cannot read the saved queue")?,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Store {
                 version: 2,
+                suspended: false,
                 settings: Settings {
                     folder,
                     theme: Theme::LiquidGlass,
@@ -207,6 +248,11 @@ impl Queue {
                     notify: true,
                     peer_limit: DEFAULT_PEER_LIMIT,
                     downloads: default_downloads(),
+                    down_limit: 0,
+                    up_limit: 0,
+                    ratio_limit: 0.,
+                    seed_minutes: 0,
+                    slow: false,
                 },
                 items: vec![],
             },
@@ -223,10 +269,11 @@ impl Queue {
             "Invalid download limit"
         );
         ensure!(store.version == 2, "Unsupported queue version");
+        scheduler::apply(&session, &store.settings)?;
         let ids = store
             .items
             .iter()
-            .filter(|e| !e.removing)
+            .filter(|e| !e.removing && e.waiting.is_empty())
             .map(|e| e.id.clone())
             .collect::<Vec<_>>();
         let q = Arc::new(Self {
@@ -238,6 +285,8 @@ impl Queue {
                 handles: HashMap::new(),
                 tasks: HashMap::new(),
                 errors: HashMap::new(),
+                progress: None,
+                meters: HashMap::new(),
             }),
         });
         for id in ids {
@@ -279,9 +328,12 @@ impl Queue {
             ))?;
         }
         let request = !next.settings.notify && settings.notify;
+        settings.slow = next.settings.slow;
+        scheduler::validate(&settings)?;
         next.settings = settings;
         self.save(&next)?;
         self.state.lock().await.store = next;
+        scheduler::apply(&self.session, &self.state.lock().await.store.settings)?;
         if request {
             platform::request();
         }
@@ -350,22 +402,26 @@ impl Queue {
         if let Some(bytes) = bytes {
             atomic(&self.metadata(&id), &bytes)?;
         }
-        next.items.insert(
-            0,
-            Entry {
-                id: id.clone(),
-                name,
-                root,
-                output: None,
-                files: vec![],
-                magnet,
-                seed: next.settings.seed,
-                paused: false,
-                completed: false,
-                removing: false,
-                kind: "Unknown".into(),
-            },
-        );
+        next.items.push(Entry {
+            added: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_secs(),
+            waiting: vec![],
+            selected: None,
+            seed_ms: 0,
+            sent: 0,
+            id: id.clone(),
+            name,
+            root,
+            output: None,
+            files: vec![],
+            magnet,
+            seed: next.settings.seed,
+            paused: false,
+            completed: false,
+            removing: false,
+            kind: "Unknown".into(),
+        });
         self.save(&next)?;
         let notify = next.settings.notify;
         self.state.lock().await.store = next;
@@ -409,7 +465,7 @@ impl Queue {
                 s.store.settings.peer_limit,
             )
         };
-        if entry.removing {
+        if entry.removing || !entry.waiting.is_empty() {
             return Ok(());
         }
         let cached = self.metadata(id);
@@ -422,7 +478,7 @@ impl Queue {
                 )
             })?)
         } else {
-            if entry.paused {
+            if entry.paused || self.state.lock().await.store.suspended {
                 return Ok(());
             }
             AddTorrent::from_url(entry.magnet.context("Missing torrent source")?)
@@ -461,7 +517,8 @@ impl Queue {
         }
         let mut paths = vec![];
         let mut lengths = vec![];
-        for f in list.info.iter_file_details() {
+        let mut indices = vec![];
+        for (index, f) in list.info.iter_file_details().enumerate() {
             if f.attrs().padding {
                 continue;
             }
@@ -474,6 +531,7 @@ impl Queue {
                 path.push(files::resolve_component(&part)?);
             }
             files::safe_relative(&path)?;
+            indices.push(index);
             paths.push(path);
             lengths.push(f.len);
         }
@@ -485,6 +543,22 @@ impl Queue {
             .iter()
             .position(|e| e.id == id)
             .context("Removed")?;
+        // Check every attachment, including automatic remounts, under the writer lock.
+        let owned: std::collections::HashSet<_> = next.items[index]
+            .files
+            .iter()
+            .map(|file| next.items[index].root.join(&file.path))
+            .collect();
+        if !owned.is_empty() {
+            ensure!(
+                !next.items.iter().any(|other| other.id != id
+                    && other
+                        .files
+                        .iter()
+                        .any(|file| owned.contains(&other.root.join(&file.path)))),
+                "A file belongs to another transfer"
+            );
+        }
         let e = &mut next.items[index];
         e.name = name;
         e.kind = files::kind(&paths).into();
@@ -493,15 +567,33 @@ impl Queue {
         } else {
             base.clone()
         });
+        if paths.len() > 1 && e.files.is_empty() && e.selected.is_none() {
+            atomic(&cached, &list.torrent_bytes)?;
+            e.waiting = indices
+                .into_iter()
+                .zip(paths)
+                .zip(lengths)
+                .map(|((index, path), bytes)| Choice { index, path, bytes })
+                .collect();
+            self.save(&next)?;
+            self.state.lock().await.store = next;
+            return Ok(());
+        }
         let preparation = (|| -> Result<()> {
             let mut verified = e.files.clone();
             let mut required = 0u64;
-            for (path, length) in paths.iter().zip(lengths) {
+            for ((path, length), index) in paths.iter().zip(lengths).zip(indices) {
                 let existing = if let Some(file) = verified.iter_mut().find(|f| &f.path == path) {
                     file.verify_resume(&e.root, length, confirmed)?
                 } else {
                     0
                 };
+                if e.selected
+                    .as_ref()
+                    .is_some_and(|ids| ids.binary_search(&index).is_err())
+                {
+                    continue;
+                }
                 required = required
                     .checked_add(length.saturating_sub(existing))
                     .context("Invalid torrent size")?;
@@ -535,6 +627,7 @@ impl Queue {
         let opts = AddTorrentOptions {
             paused: true,
             overwrite: true,
+            only_files: entry.selected.clone(),
             peer_limit: Some(peer_limit),
             output_folder: Some(
                 dest.to_str()
@@ -556,92 +649,9 @@ impl Queue {
             })?
             .into_handle()
             .context("Missing transfer handle")?;
-        self.state
-            .lock()
-            .await
-            .handles
-            .insert(id.to_owned(), handle);
-        Ok(())
-    }
-
-    pub async fn tick(&self) -> Result<()> {
-        let _writer = self.writer.lock().await;
-        let mut handles = {
-            let s = self.state.lock().await;
-            s.store
-                .items
-                .iter()
-                .enumerate()
-                .filter_map(|(index, e)| {
-                    let handle = s.handles.get(&e.id)?;
-                    Some((
-                        index,
-                        e.id.clone(),
-                        e.seed,
-                        e.paused,
-                        e.completed,
-                        handle.clone(),
-                    ))
-                })
-                .collect::<Vec<_>>()
-        };
-        let mut slots = self.state.lock().await.store.settings.downloads;
-        // Keep live transfers ahead of waiting ones, then prefer older entries.
-        handles.sort_by_key(|(index, _, _, _, _, h)| (h.is_paused(), std::cmp::Reverse(*index)));
-        for (index, id, seed, paused, completed, h) in handles {
-            let stats = h.stats();
-            if !matches!(
-                stats.state,
-                TorrentStatsState::Paused | TorrentStatsState::Live
-            ) {
-                continue;
-            }
-            let should_pause = if stats.finished {
-                !seed
-            } else {
-                paused || slots == 0
-            };
-            if !stats.finished && !should_pause {
-                slots -= 1;
-            }
-            let transition = if should_pause && !h.is_paused() {
-                self.session
-                    .pause(&h)
-                    .await
-                    .context("Could not pause torrent")
-            } else if !should_pause && h.is_paused() {
-                self.session
-                    .unpause(&h)
-                    .await
-                    .context("Could not resume torrent")
-            } else {
-                Ok(())
-            };
-            let mut s = self.state.lock().await;
-            if let Err(err) = transition {
-                s.errors.insert(id.clone(), explain_error(&err));
-                continue;
-            }
-            s.errors.remove(&id);
-            if stats.finished && !completed {
-                let mut next = s.store.clone();
-                next.items[index].completed = true;
-                drop(s);
-                let saved = self.save(&next);
-                let mut s = self.state.lock().await;
-                if let Err(err) = saved {
-                    s.errors.insert(id.clone(), explain_error(&err));
-                    continue;
-                }
-                s.store = next;
-                let e = &s.store.items[index];
-                if s.store.settings.notify
-                    && let Some(path) = &e.output
-                {
-                    platform::notify(e.name.clone(), e.root.join(path));
-                }
-            }
-        }
+        let mut state = self.state.lock().await;
+        state.meters.remove(id);
+        state.handles.insert(id.to_owned(), handle);
         Ok(())
     }
 
@@ -675,6 +685,10 @@ impl Queue {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    pub async fn progress(&self) -> Option<u64> {
+        self.state.lock().await.progress
+    }
     pub async fn snapshot(&self) -> Snapshot {
         let s = self.state.lock().await;
         let items = s
@@ -698,6 +712,10 @@ impl Queue {
                     "Removal pending"
                 } else if error.is_some() {
                     "Transfer failed"
+                } else if !e.waiting.is_empty() {
+                    "Choose files"
+                } else if s.store.suspended && !e.paused && (!done || e.seed) {
+                    "Suspended"
                 } else if done {
                     "✓ Complete"
                 } else if e.paused {
@@ -719,6 +737,12 @@ impl Queue {
                 };
                 let live = stats.as_ref().and_then(|v| v.live.as_ref());
                 Row {
+                    added: e.added,
+                    root: e.root.join(e.output.as_deref().unwrap_or(Path::new(""))),
+                    peers: live.map_or(0, |v| v.snapshot.peer_stats.live),
+                    seeders: live.map_or(0, |v| v.snapshot.peer_stats.live_seeders),
+                    uploaded: e.sent,
+                    choosing: !e.waiting.is_empty(),
                     id: e.id.clone(),
                     name: e.name.clone(),
                     kind: e.kind.clone(),
@@ -735,6 +759,7 @@ impl Queue {
             })
             .collect();
         Snapshot {
+            suspended: s.store.suspended,
             settings: s.store.settings.clone(),
             items,
             version: env!("CARGO_PKG_VERSION"),
@@ -742,6 +767,41 @@ impl Queue {
         }
     }
 
+    pub async fn choices(&self, id: &str) -> Result<Vec<Choice>> {
+        let s = self.state.lock().await;
+        Ok(s.store
+            .items
+            .iter()
+            .find(|e| e.id == id && !e.removing)
+            .context("Transfer unavailable")?
+            .waiting
+            .clone())
+    }
+    pub async fn choose(self: &Arc<Self>, id: String, mut selection: Vec<usize>) -> Result<()> {
+        let _writer = self.writer.lock().await;
+        let mut next = self.state.lock().await.store.clone();
+        let entry = next
+            .items
+            .iter_mut()
+            .find(|e| e.id == id && !e.removing)
+            .context("Transfer unavailable")?;
+        selection.sort_unstable();
+        selection.dedup();
+        ensure!(
+            !selection.is_empty()
+                && selection
+                    .iter()
+                    .all(|i| entry.waiting.binary_search_by_key(i, |f| f.index).is_ok()),
+            "Select at least one valid file"
+        );
+        entry.selected = Some(selection);
+        entry.waiting.clear();
+        entry.paused = false;
+        self.save(&next)?;
+        self.state.lock().await.store = next;
+        self.start(id, false).await;
+        Ok(())
+    }
     pub async fn action(self: &Arc<Self>, id: String, action: &str) -> Result<()> {
         let writer = self.writer.lock().await;
         let mut next = self.state.lock().await.store.clone();
@@ -752,6 +812,32 @@ impl Queue {
             .context("Torrent is no longer in the queue")?;
         let e = &mut next.items[i];
         match action {
+            "up" | "down" | "now" => {
+                ensure!(!e.removing, "Removal pending");
+                if action == "now" {
+                    ensure!(
+                        e.waiting.is_empty() && !next.suspended,
+                        "Choose files and resume the queue first"
+                    );
+                }
+                let target = match action {
+                    "up" => i.saturating_sub(1),
+                    "down" => (i + 1).min(next.items.len() - 1),
+                    _ => {
+                        next.items[i].paused = false;
+                        0
+                    }
+                };
+                let item = next.items.remove(i);
+                next.items.insert(target, item);
+                self.save(&next)?;
+                self.state.lock().await.store = next;
+                drop(writer);
+                if action == "now" {
+                    self.start(id, false).await;
+                }
+                return self.tick().await;
+            }
             "reveal" => {
                 return platform::reveal(
                     &e.root
@@ -766,6 +852,7 @@ impl Queue {
                 if let Some(task) = s.tasks.remove(&id) {
                     task.abort();
                 }
+                s.meters.remove(&id);
                 let handle = s.handles.remove(&id);
                 drop(s);
                 if let Some(h) = handle {
@@ -810,15 +897,6 @@ impl Queue {
                         && !s.tasks.contains_key(&id),
                     "Recheck is no longer available. Retry the transfer."
                 );
-                ensure!(
-                    !next.items.iter().any(|other| other.id != id
-                        && other.files.iter().any(|file| next.items[i]
-                            .files
-                            .iter()
-                            .any(|mine| other.root.join(&file.path)
-                                == next.items[i].root.join(&mine.path)))),
-                    "A file belongs to another transfer"
-                );
                 next.items[i].paused = false;
                 self.save(&next)?;
                 s.store = next;
@@ -836,6 +914,7 @@ impl Queue {
                 if let Some(task) = s.tasks.remove(&id) {
                     task.abort();
                 }
+                s.meters.remove(&id);
                 let handle = s.handles.remove(&id);
                 drop(s);
                 if let Some(handle) = handle {
@@ -844,7 +923,10 @@ impl Queue {
                 self.start(id, false).await;
                 return Ok(());
             }
-            "seed" => e.seed = true,
+            "seed" => {
+                e.seed = true;
+                e.seed_ms = 0;
+            }
             "unseed" => e.seed = false,
             "pause" => e.paused = true,
             "resume" => e.paused = false,

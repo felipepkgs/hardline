@@ -87,14 +87,53 @@ fn attribution() -> Result<(), String> {
     tauri_plugin_opener::open_url("https://icons8.com", None::<&str>).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+async fn control(q: AppQueue<'_>, action: String) -> Result<(), Issue> {
+    q.control(&action).await.map_err(|e| explain_error(&e))
+}
+#[tauri::command]
+async fn choices(q: AppQueue<'_>, id: String) -> Result<Vec<queue::Choice>, Issue> {
+    q.choices(&id).await.map_err(|e| explain_error(&e))
+}
+#[tauri::command]
+async fn choose(q: AppQueue<'_>, id: String, selection: Vec<usize>) -> Result<(), Issue> {
+    q.inner()
+        .choose(id, selection)
+        .await
+        .map_err(|e| explain_error(&e))
+}
+
+type Inbox = std::sync::Mutex<Vec<String>>;
+#[tauri::command]
+fn imports(inbox: State<'_, Inbox>) -> Vec<String> {
+    std::mem::take(&mut *inbox.lock().unwrap())
+}
+fn receive(app: &tauri::AppHandle, sources: impl Iterator<Item = String>) {
+    let inbox = app.state::<Inbox>();
+    inbox.lock().unwrap().extend(sources.filter(|s| {
+        s.starts_with("magnet:?")
+            || (std::path::Path::new(s).is_absolute()
+                && s.to_ascii_lowercase().ends_with(".torrent"))
+    }));
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.set_focus();
+        let _ = tauri::Emitter::emit(&w, "open-sources", ());
+    }
+}
 fn main() {
     if !webview2::is_available() {
         webview2::show_install_notice();
         return;
     }
 
-    tauri::Builder::default().plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![snapshot,add,drop_file,action,save_settings,attribution])
+    let builder = tauri::Builder::default().manage(Inbox::default());
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _| {
+        receive(app, args.into_iter().skip(1))
+    }));
+    builder.plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![snapshot,add,drop_file,action,save_settings,attribution,control,choices,choose,imports])
         .setup(|app| {
             let data = app.path().app_data_dir()?;
             fs::create_dir_all(&data)?;
@@ -118,7 +157,13 @@ fn main() {
                 apply_window_theme(&window, theme)?;
             }
             app.manage(queue.clone());
+            #[cfg(windows)]
+            receive(app.handle(),std::env::args().skip(1));
+            #[cfg(target_os="macos")]
+            let window = app.get_webview_window("main").ok_or("Missing main window")?;
             tauri::async_runtime::spawn(async move {
+                #[cfg(target_os="macos")]
+                let mut last = None;
                 let mut missing = std::collections::HashSet::new();
                 let mut drives = tokio::time::interval(Duration::from_secs(5));
                 loop {
@@ -127,6 +172,21 @@ fn main() {
                         _ = queue.session.cancellation_token().cancelled() => break,
                         _ = tokio::time::sleep(Duration::from_millis(400)) => {
                             if let Err(e) = queue.tick().await { eprintln!("Queue update failed: {e}"); }
+                            #[cfg(target_os="macos")]
+                            {
+                                use tauri::window::{ProgressBarState,ProgressBarStatus};
+                                let progress = queue.progress().await;
+                                if last != progress {
+                                    let status = if progress.is_some() {
+                                        ProgressBarStatus::Normal
+                                    } else {
+                                        ProgressBarStatus::None
+                                    };
+                                    if window.set_progress_bar(ProgressBarState { status: Some(status), progress }).is_ok() {
+                                        last = progress;
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -143,11 +203,24 @@ fn main() {
         .build(tauri::generate_context!()).expect("Cannot start Hardline")
         .run(|app,event| match event {
             #[cfg(target_os="macos")]
+            tauri::RunEvent::Opened { urls } => receive(app, urls.into_iter().filter_map(|url| match url.scheme() {
+                "magnet" => Some(url.to_string()),
+                "file" => url.to_file_path().ok()?.into_os_string().into_string().ok(),
+                _ => None
+            })),
+            #[cfg(target_os="macos")]
             tauri::RunEvent::Reopen { .. } => if let Some(w) = app.get_webview_window("main") {
                 let _ = w.show(); let _ = w.set_focus();
             },
             tauri::RunEvent::Exit => {
-                if let Some(q) = app.try_state::<Arc<Queue>>() { tauri::async_runtime::block_on(q.session.stop()); }
+                if let Some(q) = app.try_state::<Arc<Queue>>() {
+                    tauri::async_runtime::block_on(async {
+                        if let Err(err) = q.checkpoint().await {
+                            eprintln!("Could not save transfer counters: {err}");
+                        }
+                        q.session.stop().await;
+                    });
+                }
             }
             _ => {}
         });

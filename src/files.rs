@@ -114,6 +114,20 @@ impl std::fmt::Display for ExfatMismatch {
 }
 impl std::error::Error for ExfatMismatch {}
 
+// A remount can renumber the device and inode. Keep the original birth time
+// (the third field of the saved Unix identity) as the continuity check.
+fn same_creation(saved: &str, current: &str) -> bool {
+    fn birth(identity: &str) -> Option<&str> {
+        let mut fields = identity.splitn(3, ':');
+        fields.next()?.parse::<u64>().ok()?;
+        fields.next()?.parse::<u64>().ok()?;
+        fields
+            .next()
+            .filter(|value| value.starts_with("SystemTime {"))
+    }
+    birth(saved).is_some_and(|time| Some(time) == birth(current))
+}
+
 impl OwnedFile {
     pub fn reserve(root: &Path, path: PathBuf) -> Result<Self> {
         let full = checked(root, &path, true)?;
@@ -162,7 +176,8 @@ impl OwnedFile {
                 "File is larger than the torrent expects: {}",
                 path.display()
             );
-            if !confirmed {
+            let previous = self.resume_identity.as_ref().unwrap_or(&self.identity);
+            if !confirmed && !same_creation(previous, &current) {
                 return Err(ExfatMismatch(path).into());
             }
             self.resume_identity = Some(current);
@@ -212,6 +227,20 @@ pub fn resolve_component(name: &str) -> Result<&Path> {
 mod tests {
     use super::*;
     #[test]
+    fn remount_requires_the_same_recorded_birth_time() {
+        let saved = "123:456:SystemTime { tv_sec: 100, tv_nsec: 200 }";
+        assert!(same_creation(
+            saved,
+            "987:654:SystemTime { tv_sec: 100, tv_nsec: 200 }"
+        ));
+        assert!(!same_creation(
+            saved,
+            "987:654:SystemTime { tv_sec: 100, tv_nsec: 201 }"
+        ));
+        assert!(!same_creation("missing", "missing"));
+    }
+
+    #[test]
     fn protects_collisions_and_replacements() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let root = temp.path().canonicalize()?;
@@ -234,8 +263,14 @@ mod tests {
         assert!(is_exfat(&root)?);
         let mut file = OwnedFile::reserve(&root, "sample.bin".into())?;
         let path = file.verify(&root)?;
-        file.identity = "previous mount".into();
         fs::write(&path, b"partial")?;
+        let birth = file.identity.splitn(3, ':').nth(2).unwrap();
+        file.identity = format!("0:0:{birth}");
+        assert!(file.verify_resume(&root, 4, false).is_err());
+        assert_eq!(file.verify_resume(&root, 10, false)?, 7);
+        assert!(file.verify(&root).is_err());
+        file.resume_identity = None;
+        file.identity = "0:0:SystemTime { tv_sec: 1, tv_nsec: 0 }".into();
         assert!(file.verify_resume(&root, 4, true).is_err());
         assert!(
             file.verify_resume(&root, 10, false)

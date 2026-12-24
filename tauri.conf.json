@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Hardline",
-  "version": "0.1.8",
+  "version": "2.0.0",
   "identifier": "dev.hardline.desktop",
   "build": {
     "frontendDist": "ui"
@@ -29,6 +29,7 @@
     "targets": [
       "app"
     ],
+    "fileAssociations": [{"ext":["torrent"],"name":"BitTorrent metadata","role":"Viewer","rank":"Alternate","mimeType":"application/x-bittorrent"}],
     "category": "Utility",
     "icon": [
       "icons/icon.png",
