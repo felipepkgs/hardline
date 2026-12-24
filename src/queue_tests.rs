@@ -164,6 +164,20 @@ async fn loopback_transfer_restore_upload_and_removal() -> Result<()> {
     q.add(torrents[0].as_magnet().to_string()).await?;
     q.action(ids[0].clone(), "pause").await?;
     assert!(q.snapshot().await.items[0].paused);
+    q.control("pause_all").await?;
+    assert!(q.snapshot().await.suspended);
+    q.control("resume_all").await?;
+    assert!(q.snapshot().await.items[0].paused);
+    q.control("slow").await?;
+    assert!(q.snapshot().await.settings.slow);
+    assert_eq!(
+        q.session.ratelimits.get_download_bps().unwrap().get(),
+        512 * 1024
+    );
+    assert_eq!(
+        q.session.ratelimits.get_upload_bps().unwrap().get(),
+        128 * 1024
+    );
     q.action(ids[0].clone(), "resume").await?;
     settings.seed = true;
     let second = root.join("other-destination");
@@ -175,6 +189,12 @@ async fn loopback_transfer_restore_upload_and_removal() -> Result<()> {
         q.add(torrents[1].as_magnet().to_string()).await?,
         AddOutcome::Duplicate
     );
+    assert_eq!(q.snapshot().await.items[0].id, ids[0]);
+    q.action(ids[1].clone(), "up").await?;
+    assert_eq!(q.snapshot().await.items[0].id, ids[1]);
+    q.action(ids[1].clone(), "down").await?;
+    assert_eq!(q.snapshot().await.items[0].id, ids[0]);
+    q.action(ids[1].clone(), "now").await?;
     fs::remove_file(file)?;
     finish(&q).await?;
     assert_eq!(fs::read(dest.join("first.zip"))?, vec![71; 256 * 1024]);
@@ -193,6 +213,7 @@ async fn loopback_transfer_restore_upload_and_removal() -> Result<()> {
     )
     .await?;
     assert_eq!(q.snapshot().await.settings.opacity, 93);
+    assert!(!q.snapshot().await.settings.slow);
     timeout(Duration::from_secs(5), async {
         loop {
             let snapshot = q.snapshot().await;
@@ -291,6 +312,123 @@ async fn migrates_saved_settings_to_liquid_glass_and_64_peers() -> Result<()> {
     assert_eq!(
         serde_json::from_slice::<Store>(&fs::read(data.join("queue.json"))?)?.version,
         2
+    );
+    q.session.stop().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn selective_download() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().canonicalize()?;
+    let source = root.join("bundle");
+    let dest = root.join("downloads");
+    let seeder = local_session(&source, false).await?;
+    let tracker = tracker(seeder.listen_addr().unwrap()).await?;
+    for name in ["wanted", "skip"] {
+        fs::write(source.join(name), vec![42; 65536])?;
+    }
+    let (torrent, handle) = seeder
+        .create_and_serve_torrent(
+            &source,
+            CreateTorrentOptions {
+                trackers: vec![tracker],
+                piece_length: Some(16384),
+                ..Default::default()
+            },
+        )
+        .await?;
+    timeout(Duration::from_secs(5), handle.wait_until_completed()).await??;
+    let id = torrent.info_hash().as_string();
+    let q = Queue::open(
+        root.join("state"),
+        dest.clone(),
+        local_session(&dest, true).await?,
+    )
+    .await?;
+    let mut settings = q.snapshot().await.settings;
+    settings.notify = false;
+    settings.down_limit = 1;
+    assert!(q.settings(settings.clone()).await.is_err());
+    settings.down_limit = 512;
+    q.settings(settings.clone()).await?;
+    let file = root.join("fixture.torrent");
+    fs::write(&file, torrent.as_bytes()?)?;
+    q.add(file.to_string_lossy().into()).await?;
+    timeout(Duration::from_secs(5), async {
+        while !q.snapshot().await.items[0].choosing {
+            sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await?;
+    assert!(!dest.join("bundle").exists());
+    let choices = q.choices(&id).await?;
+    assert_eq!(choices.len(), 2);
+    let wanted = choices.iter().find(|f| f.path.ends_with("wanted")).unwrap();
+    assert!(q.choose(id.clone(), vec![]).await.is_err());
+    assert!(q.choose(id.clone(), vec![999]).await.is_err());
+    q.choose(id.clone(), vec![wanted.index]).await?;
+    timeout(Duration::from_secs(20), async {
+        loop {
+            q.tick().await.unwrap();
+            let row = &q.snapshot().await.items[0];
+            assert!(row.error.is_none(), "{:?}", row.error);
+            if row.done {
+                break;
+            }
+            sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await?;
+    assert_eq!(fs::read(dest.join(&wanted.path))?, vec![42; 65536]);
+    assert!(fs::read(dest.join("bundle/skip"))?.iter().all(|v| *v == 0));
+    let mut e = q.state.lock().await.store.items[0].clone();
+    settings.ratio_limit = 1.5;
+    settings.seed_minutes = 1;
+    e.sent = 149;
+    assert!(!scheduler::limit_reached(&e, &settings, 100));
+    e.sent = 150;
+    assert!(scheduler::limit_reached(&e, &settings, 100));
+    e.sent = 0;
+    e.seed_ms = 60000;
+    assert!(scheduler::limit_reached(&e, &settings, 100));
+    q.session.stop().await;
+    seeder.stop().await;
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "manual timing sample with 60 paused entries"]
+async fn benchmark_queue() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let folder = tmp.path().join("downloads");
+    let data = tmp.path().join("state");
+    let items: Vec<_> = (0..60).map(|i| serde_json::json!({
+        "id":format!("{i:040x}"),"name":format!("Sample {i}"),"root":folder,
+        "files":[],"kind":"Archive","seed":false,"paused":true,"completed":false,"removing":false
+    })).collect();
+    fs::create_dir_all(&data)?;
+    fs::write(
+        data.join("queue.json"),
+        serde_json::to_vec(&serde_json::json!({
+            "version":2,"items":items,
+            "settings":{"folder":folder,"theme":"liquidglass","opacity":85,"seed":false,"notify":false}
+        }))?,
+    )?;
+    let start = std::time::Instant::now();
+    let q = Queue::open(data, folder.clone(), local_session(&folder, false).await?).await?;
+    assert_eq!(q.snapshot().await.items.len(), 60);
+    println!("Session to first snapshot {:?}", start.elapsed());
+    for _ in 0..13 {
+        q.tick().await?;
+        sleep(Duration::from_millis(400)).await;
+    }
+    assert!(
+        q.snapshot()
+            .await
+            .items
+            .iter()
+            .all(|r| r.paused && r.error.is_none())
     );
     q.session.stop().await;
     Ok(())
