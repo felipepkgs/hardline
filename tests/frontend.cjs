@@ -183,6 +183,14 @@ async function main() {
       document.dispatchEvent(new DragEvent("drop",{dataTransfer:data,bubbles:true,cancelable:true}));
     });
     await page.waitForFunction(()=>document.querySelector("#message").textContent.includes("1 duplicates · 1 failed"));
+    await page.evaluate(async ()=>{
+      window.demoItems[0].error = {summary:"Identity changed",details:"/example/demo",recheck:true};
+      await refresh();
+    });
+    await page.getByRole("button",{name:/Review.*Northern/}).click();
+    assert.match(await page.locator("#content").textContent(),/may overwrite/);
+    assert.equal(await page.getByRole("button",{name:"Recheck and resume"}).count(),1);
+    await page.keyboard.press("Escape");
     for (const theme of ["liquidglass","directive","finch","construct"]) {
       await page.evaluate(async theme=>{
         const s=await window.__TAURI__.core.invoke("snapshot");

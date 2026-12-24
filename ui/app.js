@@ -146,6 +146,7 @@ function render(s) {
       };
       const retry = row.querySelector(".failure button");
       retry.onclick = () => run(async () => {
+        if (current.items.find(item=>item.id===t.id)?.error?.recheck) return actions(t.id);
         retry.disabled = true;
         try {
           await invoke("action",{id:t.id,action:"resume"});
@@ -180,8 +181,10 @@ function render(s) {
     row.dataset.status = failed ? "failed" : t.done ? "complete" : t.paused || t.status === "Queued" ? "paused" : "active";
     const failure = row.querySelector(".failure");
     failure.hidden = !failed;
+    const retryButton = failure.querySelector("button");
+    retryButton.textContent = t.error?.recheck ? "Review…" : "Retry";
     failure.querySelector("span").textContent = t.error?.summary || "";
-    failure.querySelector("button").setAttribute("aria-label", "Retry " + t.name);
+    retryButton.setAttribute("aria-label", retryButton.textContent + " " + t.name);
     row.querySelector(".track").hidden = failed && !t.total;
     const percent = t.done ? 100 : t.total ? Math.min(99,Math.floor(100 * t.bytes/t.total)) : 0;
     row.querySelector(".track small").textContent = t.total ? percent + "%" : "—";
@@ -226,7 +229,11 @@ function actions(id) {
   text(t.error?.summary || t.status);
   if (t.error && t.error.details !== t.error.summary) text(t.error.details).className = "technical";
   async function act(action) { await invoke("action",{id,action}); panel.close(); await refresh(); }
-  if (!t.done && t.status !== "Removal pending") {
+  if (t.error?.recheck && t.status !== "Removal pending") {
+    text("Confirm this is the original drive and folder. Hardline will recheck all files in this torrent and may overwrite mismatched or incomplete data. Files with changed identities stay protected from Trash.");
+    button("Recheck and resume", () => act("recheck")).className = "primary";
+    $("#close").focus();
+  } else if (!t.done && t.status !== "Removal pending") {
     const resume = t.paused || t.error;
     button(t.error ? "Retry" : resume ? "Resume" : "Pause",() => act(resume ? "resume" : "pause"));
   }

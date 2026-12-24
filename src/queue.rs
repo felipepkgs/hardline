@@ -65,10 +65,20 @@ pub enum AddOutcome {
 pub struct Issue {
     summary: String,
     details: String,
+    recheck: bool,
 }
 
 pub fn explain_error(error: &anyhow::Error) -> Issue {
     use std::io::ErrorKind;
+    if error.is::<files::ExfatMismatch>() {
+        return Issue {
+            summary:
+                "File identity changed on exFAT. Confirm the destination to recheck and resume."
+                    .into(),
+            details: error.to_string(),
+            recheck: true,
+        };
+    }
     let io = error.downcast_ref::<std::io::Error>();
     let summary = match io.map(|e| (e.kind(), e.raw_os_error())) {
         #[cfg(unix)]
@@ -96,12 +106,14 @@ pub fn explain_error(error: &anyhow::Error) -> Issue {
             return Issue {
                 summary: error.to_string(),
                 details: format!("{error:#}"),
+                recheck: false,
             };
         }
     };
     Issue {
         summary: summary.into(),
         details: format!("{error:#}"),
+        recheck: false,
     }
 }
 
@@ -229,7 +241,7 @@ impl Queue {
             }),
         });
         for id in ids {
-            q.start(id).await;
+            q.start(id, false).await;
         }
         Ok(q)
     }
@@ -360,11 +372,11 @@ impl Queue {
         if notify {
             platform::request();
         }
-        self.start(id).await;
+        self.start(id, false).await;
         Ok(AddOutcome::Added)
     }
 
-    async fn start(self: &Arc<Self>, id: String) {
+    async fn start(self: &Arc<Self>, id: String, confirmed: bool) {
         let mut s = self.state.lock().await;
         if s.tasks.contains_key(&id) || s.handles.contains_key(&id) {
             return;
@@ -372,7 +384,7 @@ impl Queue {
         let q = self.clone();
         let key = id.clone();
         let task = tokio::spawn(async move {
-            let result = q.attach(&key).await;
+            let result = q.attach(&key, confirmed).await;
             let mut s = q.state.lock().await;
             if let Err(e) = result {
                 s.errors.insert(key.clone(), explain_error(&e));
@@ -384,7 +396,7 @@ impl Queue {
         s.tasks.insert(id, task);
     }
 
-    async fn attach(&self, id: &str) -> Result<()> {
+    async fn attach(&self, id: &str, confirmed: bool) -> Result<()> {
         let (entry, peer_limit) = {
             let s = self.state.lock().await;
             (
@@ -482,10 +494,11 @@ impl Queue {
             base.clone()
         });
         let preparation = (|| -> Result<()> {
+            let mut verified = e.files.clone();
             let mut required = 0u64;
             for (path, length) in paths.iter().zip(lengths) {
-                let existing = if let Some(file) = e.files.iter().find(|f| &f.path == path) {
-                    fs::metadata(file.verify(&e.root)?)?.len()
+                let existing = if let Some(file) = verified.iter_mut().find(|f| &f.path == path) {
+                    file.verify_resume(&e.root, length, confirmed)?
                 } else {
                     0
                 };
@@ -504,10 +517,9 @@ impl Queue {
                     e.root.display()
                 );
             }
+            e.files = verified;
             for path in paths {
-                if let Some(file) = e.files.iter().find(|f| f.path == path) {
-                    file.verify(&e.root)?;
-                } else {
+                if !e.files.iter().any(|f| f.path == path) {
                     e.files.push(OwnedFile::reserve(&e.root, path)?);
                 }
             }
@@ -790,6 +802,31 @@ impl Queue {
                 return Ok(());
             }
             _ if e.removing => anyhow::bail!("Finish removal or remove the torrent from the list"),
+            "recheck" => {
+                let mut s = self.state.lock().await;
+                ensure!(
+                    s.errors.get(&id).is_some_and(|issue| issue.recheck)
+                        && !s.handles.contains_key(&id)
+                        && !s.tasks.contains_key(&id),
+                    "Recheck is no longer available. Retry the transfer."
+                );
+                ensure!(
+                    !next.items.iter().any(|other| other.id != id
+                        && other.files.iter().any(|file| next.items[i]
+                            .files
+                            .iter()
+                            .any(|mine| other.root.join(&file.path)
+                                == next.items[i].root.join(&mine.path)))),
+                    "A file belongs to another transfer"
+                );
+                next.items[i].paused = false;
+                self.save(&next)?;
+                s.store = next;
+                s.errors.remove(&id);
+                drop(s);
+                self.start(id, true).await;
+                return Ok(());
+            }
             "recover" => {
                 if e.paused || e.files.is_empty() {
                     return Ok(());
@@ -804,7 +841,7 @@ impl Queue {
                 if let Some(handle) = handle {
                     self.session.delete(handle.id().into(), false).await?;
                 }
-                self.start(id).await;
+                self.start(id, false).await;
                 return Ok(());
             }
             "seed" => e.seed = true,
@@ -838,7 +875,7 @@ impl Queue {
         }
         drop(s);
         if retry {
-            self.start(id).await;
+            self.start(id, false).await;
         }
         drop(writer);
         self.tick().await

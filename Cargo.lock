@@ -1945,6 +1945,7 @@ dependencies = [
  "anyhow",
  "cc",
  "fs2",
+ "libc",
  "librqbit",
  "serde",
  "serde_json",
