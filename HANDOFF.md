@@ -11,7 +11,9 @@ Read [HARDLINE.md](HARDLINE.md) for app requirements and [AGENTS.md](AGENTS.md) 
 - The capture helper layers the wallpaper behind the preview. The Swift helper, browser checks and historical HTML prototype use `tests/fixtures/demo-queue.js`. Follow [AGENTS.md](AGENTS.md) for capture and inspection.
 - The macOS app is the supported target. Windows runtime behavior still needs verification on Windows.
 
-## Download controls on feature/download-control
+## 2.0.0 · Unreleased
+
+Download controls are merged into main. Keep the release workflow manual and wait for explicit approval.
 
 - Queue order now determines priority. The scheduler in `src/scheduler.rs` handles slots, upload counters, seeding limits and Dock progress. Metadata checks and seeding do not consume download slots.
 - The file picker stores original torrent indices, including gaps for padding. The engine can open every path, so keep reservation and identity checks for skipped files. Only the selected payload counts toward the free space estimate. Allow extra space for shared pieces.
