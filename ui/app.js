@@ -112,6 +112,8 @@ document.addEventListener("keydown", e => {
 });
 function render(s) {
   current = s;
+  $("#controls").disabled = false;
+  $("#controls").textContent = [s.suspended && "Paused",s.settings.slow && "Slow"].filter(Boolean).join(" · ") || "Controls…";
   $("#about").disabled = false;
   if (!panel.open || !panel.classList.contains("settings")) appearance(s.settings);
   document.body.dataset.platform = s.mac ? "mac" : "other";
@@ -138,7 +140,7 @@ function render(s) {
         if (e.key !== " ") return;
         e.preventDefault();
         const item = current.items.find(x=>x.id===t.id);
-        if (!item || item.done || item.error || item.status === "Removal pending") return;
+        if (!item || item.choosing || item.done || item.error || item.status === "Removal pending") return;
         run(async () => {
           await invoke("action",{id:t.id,action:item.paused ? "resume":"pause"});
           await refresh();
@@ -155,12 +157,17 @@ function render(s) {
         } finally { retry.disabled = false; }
       });
       row.querySelector(".more").onclick = () => actions(t.id);
+      row.oncontextmenu = event => {
+        if (!window.__TAURI__.menu) return;
+        event.preventDefault();
+        run(() => contextMenu(t.id));
+      };
       row.querySelector(".seed").onclick = () => run(async () => {
         const item = current.items.find(x => x.id === t.id);
         await invoke("action",{id:t.id,action:item.seed ? "unseed" : "seed"}); await refresh();
       });
-      $("#rows").insertBefore(row,$("#rows").children[i] || null);
     }
+    if ($("#rows").children[i] !== row) $("#rows").insertBefore(row,$("#rows").children[i] || null);
     row.classList.toggle("done",t.done);
     const img = row.querySelector("img");
     const iconName = icon[t.kind] || icon.Unknown;
@@ -171,12 +178,14 @@ function render(s) {
     const title = row.querySelector("strong");
     title.textContent = t.name; title.title = t.name; title.setAttribute("aria-label",t.name);
     const transfer = t.total ? bytes(t.bytes) + " / " + bytes(t.total) : "Size pending";
-    const downSpeed = !t.done && !t.paused && !t.error && t.status !== "Queued" ? " · ↓\u00a0" + speed(t.down) : "";
+    const downSpeed = !s.suspended && !t.choosing && !t.done && !t.paused && !t.error && t.status !== "Queued" ? " · ↓\u00a0" + speed(t.down) : "";
     const upload = !t.error && (t.up > 0 || (t.done && t.seed)) ? " · ↑\u00a0" + speed(t.up) : "";
     row.querySelector(".details").textContent = t.kind + " · " + transfer + downSpeed + upload + eta(t);
     const status = row.querySelector(".status");
     const failed = Boolean(t.error) && t.status !== "Removal pending";
     status.hidden = failed;
+    const more = row.querySelector(".more");
+    more.textContent = t.choosing ? "☑" : "•••";
     status.textContent = t.status;
     row.dataset.status = failed ? "failed" : t.done ? "complete" : t.paused || t.status === "Queued" ? "paused" : "active";
     const failure = row.querySelector(".failure");
@@ -195,7 +204,7 @@ function render(s) {
     seed.hidden = !t.done; seed.textContent = t.seed ? "Seed on" : "Seed off";
     seed.setAttribute("aria-pressed", String(t.seed));
     seed.setAttribute("aria-label","Seed " + t.name);
-    row.querySelector(".more").setAttribute("aria-label","Actions for " + t.name);
+    row.querySelector(".more").setAttribute("aria-label",(t.choosing ? "Choose files for " : "Actions for ") + t.name);
   });
   filterRows();
 }
@@ -222,6 +231,64 @@ function addDialog() {
   });
   form.querySelector("input").focus();
 }
+$("#controls").onclick = () => {
+  dialog("Transfer queue");
+  async function control(action) {
+    await invoke("control",{action});
+    panel.close();
+    await refresh();
+  }
+  text("Resume all keeps individually paused transfers on hold.");
+  button(current.suspended ? "Resume all" : "Pause all", () => control(current.suspended ? "resume_all" : "pause_all"));
+  text("Slow mode caps downloads at 512 KiB/s and uploads at 128 KiB/s until restart. Lower limits still apply.");
+  button(current.settings.slow ? "Turn off slow mode" : "Turn on slow mode", () => control("slow"));
+};
+
+let menu;
+async function contextMenu(id) {
+  const t = current.items.find(x=>x.id===id);
+  if (!t) return;
+  const items = [{text:"Transfer details…",action:()=>actions(id)}];
+  function command(text,action) {
+    items.push({text,action:()=>run(async()=>{ await invoke("action",{id,action}); await refresh(); })});
+  }
+  if (!t.done && !t.error && !t.choosing && t.status !== "Removal pending") {
+    command(t.paused ? "Resume" : "Pause",t.paused ? "resume" : "pause");
+    if (!current.suspended) command("Download now","now");
+  }
+  if (!t.choosing) command(current.mac ? "Reveal in Finder" : "Reveal in Explorer","reveal");
+  await menu?.close();
+  menu = await window.__TAURI__.menu.Menu.new({items});
+  await menu.popup();
+}
+
+async function selectFiles(id,trigger) {
+  const files = await invoke("choices",{id});
+  if (!panel.open || !trigger.isConnected || !files.length) return;
+  dialog("Choose files");
+  text("Skipped files can appear as placeholders or contain pieces shared with selected files.");
+  const boxes = [];
+  button("Select all",()=>boxes.forEach(b=>b.checked=true));
+  button("Clear",()=>boxes.forEach(b=>b.checked=false));
+  for (const file of files) {
+    const label = document.createElement("label");
+    label.className = "check file-choice";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = true;
+    boxes.push(box);
+    label.append(box,file.path+" · "+bytes(file.bytes));
+    content.append(label);
+  }
+  button("Download selected",async()=>{
+    const selection = files.filter((_,i)=>boxes[i].checked).map(f=>f.index);
+    if (!selection.length) throw Error("Select at least one file.");
+    await invoke("choose",{id,selection});
+    panel.close();
+    await refresh();
+  },$(".dialog-actions")).className = "primary";
+}
+
 function actions(id) {
   const t = current.items.find(x => x.id === id);
   if (!t) return;
@@ -229,7 +296,18 @@ function actions(id) {
   text(t.error?.summary || t.status);
   if (t.error && t.error.details !== t.error.summary) text(t.error.details).className = "technical";
   async function act(action) { await invoke("action",{id,action}); panel.close(); await refresh(); }
-  if (t.error?.recheck && t.status !== "Removal pending") {
+  if (t.root) {
+    text("Destination · "+t.root).className = "technical";
+    const ratio = t.total ? (t.uploaded/t.total).toFixed(2) : "—";
+    text(t.peers+" peers · "+t.seeders+" connected seeds · Ratio "+ratio+" · Uploaded "+bytes(t.uploaded));
+    if (!t.done) text("Availability · "+(t.seeders ? "At least one complete copy connected" : "Unknown"));
+    if (t.added) text("Added "+new Date(t.added*1000).toLocaleString());
+  }
+  if (t.choosing) {
+    const choose = button("Choose files…",()=>selectFiles(id,choose));
+    choose.className = "primary";
+    choose.focus();
+  } else if (t.error?.recheck && t.status !== "Removal pending") {
     text("Confirm this is the original drive and folder. Hardline will recheck all files in this torrent and may overwrite mismatched or incomplete data. Files with changed identities stay protected from Trash.");
     button("Recheck and resume", () => act("recheck")).className = "primary";
     $("#close").focus();
@@ -238,7 +316,13 @@ function actions(id) {
     button(t.error ? "Retry" : resume ? "Resume" : "Pause",() => act(resume ? "resume" : "pause"));
   }
   if (t.status !== "Removal pending") button(t.seed ? "Disable seeding after completion" : "Seed after completion",() => act(t.seed ? "unseed":"seed"));
-  button(current.mac ? "Reveal in Finder" : "Reveal in Explorer",() => act("reveal"));
+  if (t.status !== "Removal pending") {
+    const index = current.items.indexOf(t);
+    if (!t.done && !t.choosing && !t.error && !current.suspended) button("Download now",()=>act("now"));
+    if (index > 0) button("Move up",()=>act("up"));
+    if (index < current.items.length-1) button("Move down",()=>act("down"));
+  }
+  if (!t.choosing) button(current.mac ? "Reveal in Finder" : "Reveal in Explorer",() => act("reveal"));
   content.append(document.createElement("hr"));
   button("Remove from list",() => act("forget"));
   button("Remove and delete files…",() => {
@@ -255,6 +339,8 @@ function settings() {
   $("#close").textContent = "Cancel";
   content.append($("#preferences").content.cloneNode(true));
   const theme = $("#theme"), limit = $("#peer-limit"), opacity = $("#opacity");
+  const limits = ["down_limit","up_limit","seed_minutes","ratio_limit"];
+  for (const key of limits) $("#"+key).value = draft[key] ?? 0;
   theme.value = draft.theme;
   limit.value = String(draft.peer_limit);
   $("#downloads").value = String(draft.downloads ?? 3);
@@ -279,6 +365,11 @@ function settings() {
     if (path && theme.isConnected) { draft.folder = path; $("#chosen").textContent = path; }
   });
   button("Save",async () => {
+    for (const key of limits) {
+      const input = $("#"+key);
+      if (!input.reportValidity()) return;
+      draft[key] = Number(input.value);
+    }
     draft.downloads = Number($("#downloads").value);
     draft.peer_limit = Number(limit.value);
     draft.seed = $("#auto-seed").checked;
@@ -345,8 +436,29 @@ run(refresh); scheduleHint();
 let idleTicks = 0;
 setInterval(() => {
   if (document.hidden) return;
-  const idle = current?.items.every(t=>t.paused || t.error || (t.done && !t.seed));
+  const idle = current?.suspended || current?.items.every(t=>t.choosing || t.paused || t.error || (t.done && !t.seed));
   if (idle && ++idleTicks < 10) return;
   idleTicks = 0;
   run(refresh);
 },1000);
+
+if (window.__TAURI__.event) {
+  const pending = [];
+  function promptNext() {
+    if (panel.open || !pending.length) return;
+    const source = pending.shift();
+    dialog("Add external torrent?");
+    text(source).className = "technical";
+    button("Add torrent", async()=>{ await add(source); panel.close(); });
+    $("#close").focus();
+  }
+  async function receive() {
+    pending.push(...await invoke("imports"));
+    promptNext();
+  }
+  panel.addEventListener("close",promptNext);
+  run(async()=>{
+    await window.__TAURI__.event.listen("open-sources",()=>run(receive));
+    await receive();
+  });
+}

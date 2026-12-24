@@ -14,8 +14,16 @@ async function main() {
     await page.addInitScript(({folder,items}) => {
       const settings = {theme:"liquidglass", opacity:85, peer_limit:64, folder,seed:false,notify:true};
       window.demoItems = items;
+      let suspended = false;
       window.__TAURI__ = {core:{invoke:async (name,args) => {
-        if (name === "snapshot") return structuredClone({settings,items,mac:true,version:"1.2.3"});
+        if (name === "snapshot") return structuredClone({settings,items,suspended,mac:true,version:"1.2.3"});
+        if (name === "control") {
+          if (args.action==="slow") settings.slow=!settings.slow;
+          else suspended=args.action==="pause_all";
+          return;
+        }
+        if (name === "choices") return [{index:0,path:"a",bytes:3},{index:2,path:"b",bytes:7}];
+        if (name === "choose") { window.selection=args.selection; return; }
         if (name === "save_settings") return Object.assign(settings,args.settings);
         if (name === "add" || name === "drop_file") return "duplicate";
         if (name === "action") { const t=items.find(i=>i.id===args.id); if (args.action==="seed") t.seed=true; if (args.action==="pause") { t.paused=true; t.status="Paused"; } if (args.action==="resume") { t.paused=false; t.error=null; t.status="Downloading"; } return; }
@@ -57,9 +65,13 @@ async function main() {
     await page.waitForFunction(()=>document.body.style.getPropertyValue("--opacity")==="85%");
     await page.locator("#settings").click();
     assert.ok(Math.abs(await alpha()/255 - .85) < .01);
+    await page.locator("#down_limit").fill("256");
+    await page.locator("#ratio_limit").fill("1.5");
     await page.locator("#opacity").press("ArrowRight");
     await page.getByRole("button",{name:"Save",exact:true}).click();
     await page.locator("#settings").click();
+    assert.equal(await page.locator("#down_limit").inputValue(),"256");
+    assert.equal(await page.locator("#ratio_limit").inputValue(),"1.5");
     assert.equal(await page.locator("#opacity").inputValue(),"86");
     await page.locator("#theme").selectOption("finch");
     assert.equal(await page.locator("#opacity").isVisible(),false);
@@ -200,6 +212,23 @@ async function main() {
         await Promise.all([...document.querySelectorAll("article img")].map(img=>img.decode()));
       },theme);
     }
+    await page.evaluate(()=>refresh());
+    for (const name of ["Pause all","Resume all","Turn on slow mode","Turn off slow mode"]) {
+      await page.locator("#controls").click();
+      await page.getByRole("button",{name,exact:true}).click();
+    }
+    await page.evaluate(async()=>{
+      Object.assign(window.demoItems[0],{error:null,choosing:true,status:"Choose files"});
+      await refresh();
+    });
+    await page.locator(".more").first().click();
+    await page.getByRole("button",{name:"Choose files…",exact:true}).click();
+    await page.getByRole("button",{name:"Clear",exact:true}).click();
+    await page.getByRole("button",{name:"Download selected"}).click();
+    assert.match(await page.locator("#content [role=alert]").textContent(),/at least one/);
+    await page.locator(".file-choice input").last().check();
+    await page.getByRole("button",{name:"Download selected"}).click();
+    assert.deepEqual(await page.evaluate(()=>window.selection),[2]);
     assert.deepEqual(errors,[]);
     console.log("Passed themes, opacity, compact settings, error recovery, speeds, titles, assets, duplicates, focus, hints and seeding.");
   } finally { await browser.close(); }

@@ -27,3 +27,6 @@ lto = "thin"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2.191"
+
+[target."cfg(windows)".dependencies]
+tauri-plugin-single-instance = "2"

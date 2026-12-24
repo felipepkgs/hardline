@@ -24,7 +24,7 @@
     <small id="shortcut">or paste a magnet link</small>
   </button>
   <section aria-labelledby="queue-title">
-    <div class="queuehead"><h2 id="queue-title">Transfer queue</h2><small id="count"></small></div>
+    <div class="queuehead"><h2 id="queue-title">Transfer queue</h2><small id="count"></small><button id="controls" disabled>Controls…</button></div>
     <input hidden type="search" id="search" aria-label="Search transfers" placeholder="Search transfers">
     <div id="rows"></div>
     <p class="empty" id="empty">Loading queue…</p>
@@ -86,6 +86,14 @@
     </label>
     <p id="limit-help">Restart Hardline to apply a new limit to existing transfers.</p>
     <p class="notice" id="peer-warning" hidden>With 128 peers, several downloads can hit the system’s open-file limit. Downloads and queue saves may fail.</p>
+  </section>
+  <section>
+    <h3>Transfer limits</h3>
+    <p>Zero means unlimited. Use at least 16 KiB/s for speed limits. Seeding stops at the first limit reached.</p>
+    <label class="setting">Download (KiB/s)<input type="number" min="0" max="4194303" id="down_limit"></label>
+    <label class="setting">Upload (KiB/s)<input type="number" min="0" max="4194303" id="up_limit"></label>
+    <label class="setting">Seed time (minutes)<input type="number" min="0" max="4294967295" id="seed_minutes"></label>
+    <label class="setting">Share ratio<input type="number" min="0" step="any" id="ratio_limit"></label>
   </section>
 </template>
 </body>
