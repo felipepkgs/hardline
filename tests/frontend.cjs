@@ -82,7 +82,16 @@ async function main() {
     assert.equal(await page.locator("#opacity").isVisible(),false);
     await page.keyboard.press("Escape");
     await page.setViewportSize({width:390,height:400});
+    async function checkRates(glass) {
+      const colors = await page.evaluate(()=>[".details","#rates"].map(selector=>{
+        const parent = document.querySelector(selector);
+        return [".download",".upload"].map(key=>getComputedStyle(parent.querySelector(key)).color);
+      }));
+      for (const [down,up] of colors) assert.equal(down!==up,glass);
+      if (glass) assert.deepEqual(colors[0],colors[1]);
+    }
     await page.emulateMedia({colorScheme:"dark"});
+    await checkRates(true);
     await page.waitForFunction(()=>document.body.dataset.theme==="liquidglass");
     assert.equal(await paused.locator(".status").evaluate(e=>e.scrollHeight<=e.clientHeight),true);
     await page.locator("#settings").click();
@@ -138,6 +147,7 @@ async function main() {
       await page.locator("#theme").selectOption(theme);
       await page.getByRole("button",{name:"Save",exact:true}).click();
       assert.equal(await page.locator("body").getAttribute("data-theme"),theme);
+      await checkRates(theme==="liquidglass");
       if (theme === "finch") {
         const fonts = await page.evaluate(async () => {
           const loaded = await document.fonts.load("400 16px Electrolize");

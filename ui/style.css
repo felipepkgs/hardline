@@ -109,6 +109,9 @@ body[data-theme=liquidglass] {
   background: linear-gradient(var(--tint),var(--tint)), var(--backdrop);
 }
 body[data-theme=liquidglass][data-platform=mac] { background: var(--tint) }
+[data-theme=liquidglass] .download { color: var(--accent) }
+[data-theme=liquidglass] .upload { color: var(--done) }
+[data-theme=liquidglass] :is(.download,.upload) { font-weight: 500; font-variant-numeric: tabular-nums }
 [data-theme=liquidglass] article.done { border-radius: var(--radius); box-shadow: none }
 [data-theme=liquidglass] .drop {
   border-style: solid;

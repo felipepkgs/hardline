@@ -59,6 +59,12 @@ function bytes(n) {
 function speed(n) {
   return n >= 2 ? n.toFixed(1) + "\u00a0MiB/s" : Math.round(n * 1024) + "\u00a0KiB/s";
 }
+function rate(direction,n) {
+  const span = document.createElement("span");
+  span.className = direction;
+  span.textContent = (direction==="download" ? "↓" : "↑") + "\u00a0" + speed(n);
+  return span;
+}
 function appearance(settings) {
   document.body.dataset.theme = settings.theme;
   document.body.style.setProperty("--opacity", settings.opacity + "%");
@@ -123,7 +129,7 @@ function render(s) {
   const down = s.items.reduce((sum,t)=>sum+(t.down||0),0);
   const up = s.items.reduce((sum,t)=>sum+(t.up||0),0);
   $("#rates").hidden = !(down || up);
-  $("#rates").textContent = "↓ " + speed(down) + "  ↑ " + speed(up);
+  $("#rates").replaceChildren(rate("download",down),"  ",rate("upload",up));
   $("#hint").hidden = !$("#rates").hidden;
   const present = new Set(s.items.map(t => t.id));
   for (const [id,row] of rows) if (!present.has(id)) { row.remove(); rows.delete(id); averages.delete(id); }
@@ -177,9 +183,13 @@ function render(s) {
     const title = row.querySelector("strong");
     title.textContent = t.name; title.title = t.name; title.setAttribute("aria-label",t.name);
     const transfer = t.total ? bytes(t.bytes) + " / " + bytes(t.total) : "Size pending";
-    const downSpeed = !s.suspended && !t.choosing && !t.done && !t.paused && !t.error && t.status !== "Queued" ? " · ↓\u00a0" + speed(t.down) : "";
-    const upload = !t.error && (t.up > 0 || (t.done && t.seed)) ? " · ↑\u00a0" + speed(t.up) : "";
-    row.querySelector(".details").textContent = t.kind + " · " + transfer + downSpeed + upload + eta(t);
+    const details = row.querySelector(".details");
+    details.textContent = t.kind + " · " + transfer;
+    if (!s.suspended && !t.choosing && !t.done && !t.paused && !t.error && t.status !== "Queued") {
+      details.append(" · ",rate("download",t.down));
+    }
+    if (!t.error && (t.up > 0 || (t.done && t.seed))) details.append(" · ",rate("upload",t.up));
+    details.append(eta(t));
     const status = row.querySelector(".status");
     const failed = Boolean(t.error) && t.status !== "Removal pending";
     status.hidden = failed;
