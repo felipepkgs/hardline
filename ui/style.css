@@ -237,8 +237,8 @@ dialog[open] { display: flex; flex-direction: column; overflow: hidden }
 dialog::backdrop { background: #1015224d }
 dialog h2 { padding: 18px 24px 10px; font-size: 19px; max-height: 25vh; overflow: auto; flex: none }
 #content { overflow: auto; padding: 6px 24px 16px }
-#content > button,dialog form button { margin: 6px 5px 2px 0 }
-.dialog-actions { justify-content: end; border-top: 1px solid var(--rule); padding: 12px 24px }
+#content > button { margin: 10px 0 0 }
+.dialog-actions { flex: none; flex-wrap: wrap; gap: 8px; justify-content: end; border-top: 1px solid var(--rule); padding: 12px 24px }
 dialog input[type=text],dialog input[type=number],dialog select {
   display: block;
   min-width: 0;
@@ -393,4 +393,22 @@ dialog.picker { width: min(620px,94vw); height: min(680px,94vh) }
   .transfer #content > button { min-height: 32px; padding-block: 5px }
   .transfer hr { margin: 3px 0 }
   .transfer summary { padding-block: 5px }
+}
+
+/* Keep decisions reachable while long sources and file lists scroll. */
+.dialog-actions button,#choose,dialog:not(.transfer) #content > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+}
+.dialog-actions .glyph,#choose .glyph { width: 16px; height: 16px; stroke-width: 2 }
+.dialog-actions .danger { background: var(--error); color: var(--paper) }
+.dialog-actions .danger:enabled:hover { background: var(--error); filter: brightness(1.08) }
+.source-name { font-size: 16px; font-weight: 500; user-select: text }
+.source-hash { font: 12px/1.5 var(--mono) }
+.technical { user-select: text }
+@media (max-width: 440px) {
+  .dialog-actions button { padding-inline: 9px; gap: 4px }
 }
