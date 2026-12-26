@@ -86,6 +86,9 @@ async function main() {
     assert.equal(await page.locator("#opacity").isVisible(),false);
     await page.keyboard.press("Escape");
     await page.setViewportSize({width:390,height:400});
+    await page.locator("#settings").click();
+    await page.locator("#theme").selectOption("liquidglass");
+    await page.getByRole("button",{name:"Save",exact:true}).click();
     async function checkRates(glass) {
       const colors = await page.evaluate(()=>[".details","#rates"].map(selector=>{
         const parent = document.querySelector(selector);
