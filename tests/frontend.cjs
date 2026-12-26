@@ -15,7 +15,11 @@ async function main() {
       const settings = {theme:"liquidglass", opacity:85, peer_limit:64, folder,seed:false,notify:true};
       window.demoItems = items;
       let suspended = false;
-      window.__TAURI__ = {core:{invoke:async (name,args) => {
+      window.__TAURI__ = {
+        event:{listen:async (_,receive)=>{window.externalOpen=receive;}},
+        core:{invoke:async (name,args) => {
+        if (name==="imports") return (window.pendingImports || []).splice(0);
+        if (name==="add") window.lastAdded=args.source;
         if (name === "snapshot") return structuredClone({settings,items,suspended,mac:true,version:"1.2.3"});
         if (name === "control") {
           if (args.action==="slow") settings.slow=!settings.slow;
@@ -198,6 +202,40 @@ async function main() {
     assert.equal(await page.locator("#message").textContent(),"Already downloading this");
     assert.equal(await page.locator("#panel").evaluate(e => e.open),false);
     const magnet = "magnet:?xt=urn:btih:0123456789012345678901234567890123456789";
+    const external = magnet+"&dn=Northern+Skies"+"&tr=udp%3A%2F%2Ftracker.example.org%3A8000%2Fannounce".repeat(40);
+    await page.setViewportSize({width:390,height:400});
+    for (const theme of ["liquidglass","finch","directive","construct"]) {
+      await page.evaluate(async({external,theme})=>{
+        const s=await window.__TAURI__.core.invoke("snapshot");
+        s.settings.theme=theme;
+        await window.__TAURI__.core.invoke("save_settings",{settings:s.settings});
+        await refresh();
+        window.pendingImports=[external];
+        window.externalOpen();
+      },{external,theme});
+      await page.locator(".source-name").waitFor();
+      assert.equal(await page.locator(".source-name").textContent(),"Northern Skies");
+      assert.equal(await page.evaluate(()=>document.activeElement.id),"close");
+      await page.locator("#content summary").click();
+      const confirm = page.locator(".dialog-actions .primary");
+      const rect = await confirm.boundingBox();
+      assert.ok(rect.y+rect.height<=400 && rect.x+rect.width<=390);
+      assert.equal(rect.y,(await page.locator("#close").boundingBox()).y);
+      assert.ok(await page.locator("#content").evaluate(e=>e.scrollHeight>e.clientHeight));
+      await page.locator("#content").evaluate(e=>e.scrollTop=e.scrollHeight);
+      assert.deepEqual(await confirm.boundingBox(),rect);
+      await confirm.click();
+      assert.equal(await page.evaluate(()=>window.lastAdded),external);
+      await page.locator("#panel").waitFor({state:"hidden"});
+    }
+    await page.locator(".more").first().click();
+    await page.locator("#content .danger").click();
+    assert.equal(await page.locator(".dialog-actions .danger").textContent(),"Delete files");
+    assert.equal(await page.evaluate(()=>document.activeElement.id),"close");
+    await page.keyboard.press("Escape");
+    await page.locator("#about").click();
+    assert.equal(await page.locator(".dialog-actions button").count(),1);
+    await page.keyboard.press("Escape");
     await page.evaluate(value => {
       const data = new DataTransfer(); data.setData("text/plain",value);
       document.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}));

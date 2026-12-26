@@ -37,8 +37,8 @@ async function run(fn) { try { await fn(); } catch (err) { errorMessage(err); } 
 function dialog(title) {
   content.scrollTop = 0;
   panel.classList.remove("settings","transfer","picker");
-  $(".dialog-actions .primary")?.remove();
-  $("#close").textContent = "Close";
+  $(".dialog-actions").replaceChildren($("#close"));
+  $("#close").replaceChildren(glyph("close"),"Close");
   $("#panel-title").textContent = title;
   content.replaceChildren();
   $("#message").hidden = true;
@@ -49,6 +49,12 @@ function button(label, fn, parent = content) {
   b.type = "button"; b.textContent = label;
   b.onclick = () => run(async () => { b.disabled = true; try { await fn(); } finally { b.disabled = false; } });
   parent.append(b); return b;
+}
+function footerAction(key,label,fn) {
+  const item = button(label,fn,$(".dialog-actions"));
+  item.className = key==="trash" ? "danger" : "primary";
+  item.prepend(glyph(key));
+  return item;
 }
 function text(value) { const p = document.createElement("p"); p.textContent = value; content.append(p); return p; }
 function bytes(n) {
@@ -223,25 +229,29 @@ async function refresh() {
   refreshing = true;
   try { render(await invoke("snapshot")); } finally { refreshing = false; }
 }
-async function add(source) {
+async function add(source,trigger) {
   const outcome = await invoke("add",{source});
-  if (panel.open && content.querySelector("form")) panel.close();
+  if (panel.open && trigger?.isConnected) panel.close();
   if (outcome === "duplicate") toast("Already downloading this");
   await refresh();
 }
 function addDialog() {
   dialog("Add torrent");
   const form = document.createElement("form");
-  form.innerHTML = '<label>Magnet link<input type="text" required placeholder="magnet:?xt=…" autocomplete="off"></label><button class="primary">Add magnet</button>';
+  form.innerHTML = '<label>Magnet link<input type="text" required placeholder="magnet:?xt=…" autocomplete="off"></label>';
   content.append(form);
-  form.onsubmit = e => { e.preventDefault(); run(() => add(form.querySelector("input").value.trim())); };
+  const submit = footerAction("add","Add magnet",async()=>{
+    if (form.reportValidity()) await add(form.querySelector("input").value.trim(),form);
+  });
+  form.onsubmit = e => { e.preventDefault(); submit.click(); };
   button("Choose .torrent…",async () => {
     const path = await window.__TAURI__.dialog.open({filters:[{name:"Torrent",extensions:["torrent"]}]});
-    if (path) await add(path);
-  });
+    if (path && form.isConnected) await add(path,form);
+  }).prepend(glyph("reveal"));
   form.querySelector("input").focus();
 }
 const symbols = {
+  close:"M6 6l12 12M18 6 6 18", add:"M12 4v16M4 12h16", save:"M4 12l5 5L20 6",
   pause:"M8 5v14M16 5v14", resume:"M6 4l13 8-13 8Z",
   retry:"M4 10a8 8 0 1 1 2 8M4 4v6h6",
   seed:"M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5",
@@ -378,13 +388,13 @@ async function selectFiles(id,trigger) {
   }
   list.onchange = update;
   update();
-  button("Download selected",async()=>{
+  footerAction("now","Download selected",async()=>{
     const selection = rows.filter(r=>r.box.checked).map(r=>r.file.index);
     if (!selection.length) { $("#select-all").focus(); return; }
     await invoke("choose",{id,selection});
     panel.close();
     await refresh();
-  },$(".dialog-actions")).className = "primary";
+  });
   filter.focus();
 }
 
@@ -431,7 +441,7 @@ function actions(id) {
       choose.focus();
     } else if (t.error?.recheck) {
       text("Confirm this is the original drive and folder. Hardline will recheck all files in this torrent and may overwrite mismatched or incomplete data. Files with changed identities stay protected from Trash.");
-      command("recheck","Recheck and resume");
+      footerAction("recheck","Recheck and resume",()=>act("recheck"));
       $("#close").focus();
     } else if (!t.done) {
       if (t.error) command("retry","Retry",()=>act("resume"));
@@ -453,7 +463,7 @@ function actions(id) {
   if (!t.choosing) command("trash","Remove and delete files…",()=>{
     dialog("Delete downloaded files?");
     text("Move files owned by “" + t.name + "” to " + (current.mac ? "Trash" : "the Recycle Bin") + " and remove it from the queue?");
-    button("Delete files",()=>act("trash")).className="danger";
+    footerAction("trash","Delete files",()=>act("trash"));
     $("#close").focus();
   }).className="danger";
 }
@@ -462,8 +472,9 @@ function settings() {
   const draft = {...current.settings};
   dialog("Settings");
   panel.classList.add("settings");
-  $("#close").textContent = "Cancel";
+  $("#close").replaceChildren(glyph("close"),"Cancel");
   content.append($("#preferences").content.cloneNode(true));
+  $("#choose").prepend(glyph("reveal"));
   const theme = $("#theme"), limit = $("#peer-limit"), opacity = $("#opacity");
   const limits = ["down_limit","up_limit","seed_minutes","ratio_limit"];
   for (const key of limits) {
@@ -509,7 +520,7 @@ function settings() {
     const path = await window.__TAURI__.dialog.open({directory:true});
     if (path && theme.isConnected) { draft.folder = path; $("#chosen").textContent = path; }
   });
-  button("Save",async () => {
+  footerAction("save","Save",async () => {
     for (const key of limits) {
       const input = $("#"+key);
       if (!input.validity.valid) { input.focus(); input.scrollIntoView({block:"center"}); return; }
@@ -523,7 +534,7 @@ function settings() {
     current.settings = draft;
     panel.close();
     await refresh();
-  },$(".dialog-actions")).className = "primary";
+  });
   content.scrollTop = 0;
   theme.focus();
 }
@@ -593,8 +604,24 @@ if (window.__TAURI__.event) {
     if (panel.open || !pending.length) return;
     const source = pending.shift();
     dialog("Add external torrent?");
-    text(source).className = "technical";
-    button("Add torrent", async()=>{ await add(source); panel.close(); });
+    if (source.startsWith("magnet:?")) {
+      const params = new URLSearchParams(source.slice(8));
+      const name = params.get("dn")?.trim();
+      text(name || "Magnet link").className = "source-name";
+      const hash = params.get("xt")?.replace(/^urn:btih:/i,"");
+      if (hash) text(hash).className = "technical source-hash";
+      const details = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = "Magnet details";
+      const raw = document.createElement("p");
+      raw.className = "technical";
+      raw.textContent = source;
+      details.append(summary,raw);
+      content.append(details);
+    } else {
+      text(source).className = "technical";
+    }
+    const confirm = footerAction("add","Add torrent",()=>add(source,confirm));
     $("#close").focus();
   }
   async function receive() {
