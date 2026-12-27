@@ -276,6 +276,7 @@ dialog.settings { width: min(640px,94vw) }
 .folder-setting button { flex: none }
 #chosen,#limit-help,.notice,.technical { font-size: 13px }
 #chosen { margin: 2px 0 0; user-select: text }
+#auto-select-help { margin: 4px 0 0; margin-inline-start: 25px }
 .notice { padding: 10px 12px; border-radius: var(--radius); background: color-mix(in srgb,var(--error) 9%,var(--paper)) }
 #message {
   position: fixed;

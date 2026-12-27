@@ -54,7 +54,7 @@ The browser check needs Google Chrome installed. It exercises the rendered UI wi
 ## Features
 
 - Add magnet links with the Add button, paste with Command-V on macOS or Ctrl-V on Windows, drop links, or import `.torrent` files.
-- For multi-file torrents, open the row marked **Choose files** and select files before downloading. Search by folder or file name. Bulk selection affects only matching files while searching. Skipped files can appear as placeholders or contain shared pieces.
+- Multi-file torrents select all files automatically after 45 seconds by default. Open the row marked **Choose files** to select a subset before then. Turn automatic selection off in Settings to wait for a manual choice. Search by folder or file name; bulk selection affects only matching files while searching. Skipped files can appear as placeholders or contain shared pieces.
 - Use the pause and speedometer buttons beside **Transfer queue** to pause all or toggle slow mode. Resuming leaves individually paused downloads alone. Slow mode caps downloads at 512 KiB/s and uploads at 128 KiB/s until restart, respecting lower settings.
 - Use the row menu to change priority, download now or inspect peers, connected seeds, destination and share ratio. The Dock reports combined progress for active downloads on macOS.
 - Set global speed limits, seed minutes and share ratio in Settings. Zero disables each limit. Ratio uses uploaded bytes divided by selected size. The first seeding limit reached stops seeding.

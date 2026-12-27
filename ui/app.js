@@ -5,7 +5,7 @@ const panel = $("#panel");
 const content = $("#content");
 const rows = new Map();
 const icon = {Unknown:"document", Folder:"folder", Archive:"package", Video:"video_file", "Disc image":"dvd_logo", Game:"puzzle"};
-let current, refreshing = false, messageTimer, messageExitTimer, hintTimer, hintIndex = 0;
+let current, refreshing = false, messageTimer, messageExitTimer, hintTimer, hintIndex = 0, pickerId;
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
 const hints = () => [
   "Paste a magnet link with " + (current?.mac ? "⌘V." : "Ctrl+V."),
@@ -147,6 +147,7 @@ document.addEventListener("keydown", e => {
 });
 function render(s) {
   current = s;
+  if (panel.open && panel.classList.contains("picker") && !s.items.some(t=>t.id===pickerId && t.choosing)) panel.close();
   queueControls(s);
   $("#about").disabled = false;
   if (!panel.open || !panel.classList.contains("settings")) appearance(s.settings);
@@ -358,6 +359,7 @@ async function selectFiles(id,trigger) {
   const files = await invoke("choices",{id});
   if (!panel.open || !trigger.isConnected || !files.length) return;
   dialog("Choose files");
+  pickerId = id;
   panel.classList.add("picker");
   content.append($("#file-picker").content.cloneNode(true));
   const list = $("#file-list"), filter = $("#file-filter"), summary = $("#selection");
@@ -529,6 +531,7 @@ function settings() {
   limit.value = String(draft.peer_limit);
   $("#downloads").value = String(draft.downloads ?? 3);
   opacity.value = String(draft.opacity);
+  $("#auto-select-all").checked = draft.auto_select_all;
   $("#auto-seed").checked = draft.seed;
   $("#notify").checked = draft.notify;
   $("#chosen").textContent = draft.folder;
@@ -556,6 +559,7 @@ function settings() {
     }
     draft.downloads = Number($("#downloads").value);
     draft.peer_limit = Number(limit.value);
+    draft.auto_select_all = $("#auto-select-all").checked;
     draft.seed = $("#auto-seed").checked;
     draft.notify = $("#notify").checked;
     await invoke("save_settings",{settings:draft});
@@ -567,6 +571,7 @@ function settings() {
   theme.focus();
 }
 panel.addEventListener("close", () => {
+  pickerId = null;
   if (!panel.open && current) appearance(current.settings);
 });
 function scheduleHint() {

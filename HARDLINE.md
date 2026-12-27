@@ -12,6 +12,7 @@ Rust owns the session, settings, filesystem operations and completion events. Th
 
 - One real, persistent queue. Accept magnet links by drop, paste or Add, and .torrent files by drop or picker. Keep a visible drop area and accept drops anywhere. Deduplicate matching info hashes.
 - Choose and remember a default destination. Changes affect future downloads. Preserve existing torrents' destinations.
+- For multi-file torrents, wait for an explicit selection or download all files automatically after 45 seconds. Enable the default-on behavior in Settings; preserve manual selection and file ownership checks.
 - Append new transfers in queue order. Allow reordering, Download now, global pause preserving individual pauses and temporary slow mode. Persist file selection for multi-file downloads before reserving paths.
 - Support global bandwidth caps and time or ratio limits for seeding. Show transfer details, native right-click actions and macOS Dock progress. Confirm external magnet and torrent opens.
 - Show the payload icon, name, downloaded/total size and transfer speed. Put progress state and direction on one line below each torrent's metadata: downloads use the theme's active color and fill left to right, active seeding uses a green “↑ Seeding” line, and paused or queued work stays labeled. Keep the line inside the torrent content column, with seed and action controls in a separate trailing column. Display “Finding metadata” while resolving. Support pause, resume and reveal in Finder or Explorer.
