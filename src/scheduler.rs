@@ -166,9 +166,25 @@ impl Queue {
                     stats.uploaded_bytes,
                     stats.finished && seed && !h.is_paused(),
                 );
+                let time_reached = settings.seed_minutes > 0
+                    && e.seed_ms >= u64::from(settings.seed_minutes) * 60000;
+                let ratio_reached = settings.ratio_limit > 0.
+                    && stats.total_bytes > 0
+                    && e.sent as f64 / stats.total_bytes as f64 >= settings.ratio_limit;
                 let stop = seed && stats.finished && limit_reached(e, &settings, stats.total_bytes);
                 if stop {
                     e.seed = false;
+                    e.seed_stop = Some(match (time_reached, ratio_reached) {
+                        (true, true) => "Time and share ratio limits reached".into(),
+                        (true, false) => format!(
+                            "Seed time limit reached ({} minutes)",
+                            settings.seed_minutes
+                        ),
+                        (false, true) => {
+                            format!("Share ratio limit reached ({:.2})", settings.ratio_limit)
+                        }
+                        (false, false) => unreachable!(),
+                    });
                 }
                 dirty |= checkpoint || stop;
                 stop

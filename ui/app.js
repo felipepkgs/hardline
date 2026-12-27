@@ -421,6 +421,7 @@ function actions(id) {
     if (!t.done) stat("Availability",t.seeders ? "Full copy online" : "Unknown");
     stat("Share ratio",t.total ? (t.uploaded/t.total).toFixed(2) : "—");
     stat("Uploaded",bytes(t.uploaded));
+    if (t.seed_stop) stat("Seeding stopped",t.seed_stop);
     if (t.added) stat("Added",new Date(t.added*1000).toLocaleString());
     stat("Destination",t.root);
     details.append(heading,stats);

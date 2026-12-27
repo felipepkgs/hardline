@@ -148,6 +148,8 @@ struct Entry {
     seed_ms: u64,
     #[serde(default)]
     sent: u64,
+    #[serde(default)]
+    seed_stop: Option<String>,
     id: String,
     magnet: Option<String>,
     name: String,
@@ -208,6 +210,7 @@ pub struct Row {
     peers: u32,
     seeders: u32,
     uploaded: u64,
+    seed_stop: Option<String>,
     choosing: bool,
     id: String,
     name: String,
@@ -410,6 +413,7 @@ impl Queue {
             selected: None,
             seed_ms: 0,
             sent: 0,
+            seed_stop: None,
             id: id.clone(),
             name,
             root,
@@ -742,6 +746,7 @@ impl Queue {
                     peers: live.map_or(0, |v| v.snapshot.peer_stats.live),
                     seeders: live.map_or(0, |v| v.snapshot.peer_stats.live_seeders),
                     uploaded: e.sent,
+                    seed_stop: e.seed_stop.clone(),
                     choosing: !e.waiting.is_empty(),
                     id: e.id.clone(),
                     name: e.name.clone(),
@@ -926,8 +931,12 @@ impl Queue {
             "seed" => {
                 e.seed = true;
                 e.seed_ms = 0;
+                e.seed_stop = None;
             }
-            "unseed" => e.seed = false,
+            "unseed" => {
+                e.seed = false;
+                e.seed_stop = None;
+            }
             "pause" => e.paused = true,
             "resume" => e.paused = false,
             _ => anyhow::bail!("Unknown torrent action"),

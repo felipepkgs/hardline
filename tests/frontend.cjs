@@ -142,6 +142,13 @@ async function main() {
     assert.equal(await page.getByRole("button",{name:"Download now"}).count(),0);
     assert.ok(await page.locator(".transfer .glyph").count()>=4);
     await page.keyboard.press("Escape");
+    await page.evaluate(()=>{Object.assign(window.demoItems[0],{done:true,root:"/example/downloads",seed_stop:"Share ratio limit reached (1.50)"});return refresh()});
+    await page.locator("article").first().press("Enter");
+    await page.locator(".transfer summary").click();
+    assert.match(await page.locator(".transfer dl").textContent(),/Seeding stoppedShare ratio limit reached \(1\.50\)/);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await page.evaluate(()=>{Object.assign(window.demoItems[0],{done:false});delete window.demoItems[0].root;delete window.demoItems[0].seed_stop;return refresh()});
     await page.locator(".more").first().focus();
     await page.clock.fastForward(2000);
     assert.equal(await page.locator(".more").first().evaluate(e => e === document.activeElement),true);
