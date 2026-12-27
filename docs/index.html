@@ -5,22 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Hardline is a lightweight desktop BitTorrent client with a persistent queue and clear control over every download.">
   <meta name="theme-color" content="#fffaf4">
-  <title>Hardline: a focused torrent client</title>
+  <title>Hardline — Download. Seed. Done.</title>
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Hardline">
   <meta property="og:url" content="https://felipepkgs.github.io/hardline/">
-  <meta property="og:title" content="Hardline: a focused torrent client">
-  <meta property="og:description" content="A focused torrent client with a persistent queue, clear transfer status, and per-download control over seeding and files.">
-  <meta property="og:image" content="https://felipepkgs.github.io/hardline/assets/social-preview.png">
+  <meta property="og:title" content="Hardline — Download. Seed. Done.">
+  <meta property="og:description" content="An open-source BitTorrent client for Mac, powered by Rust. No ads, accounts or telemetry.">
+  <meta property="og:image" content="https://felipepkgs.github.io/hardline/assets/social-preview.png?v=gallery">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Hardline download queue with a progressing torrent and a completed torrent.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Hardline: a focused torrent client">
-  <meta name="twitter:description" content="A focused torrent client with a persistent queue, clear transfer status, and per-download control over seeding and files.">
-  <meta name="twitter:image" content="https://felipepkgs.github.io/hardline/assets/social-preview.png">
+  <meta name="twitter:title" content="Hardline — Download. Seed. Done.">
+  <meta name="twitter:description" content="An open-source BitTorrent client for Mac, powered by Rust. No ads, accounts or telemetry.">
+  <meta name="twitter:image" content="https://felipepkgs.github.io/hardline/assets/social-preview.png?v=gallery">
   <link rel="icon" href="assets/icon.png">
-  <link rel="stylesheet" href="style.css?v=glass-rounded">
+  <link rel="stylesheet" href="style.css?v=gallery">
 </head>
 <body id="top">
   <header class="wrap">
@@ -29,52 +29,73 @@
   </header>
   <main>
     <section class="hero" aria-labelledby="headline">
-      <h1 id="headline">Torrents, <em>simplified.</em></h1>
-      <p>A lightweight BitTorrent client for Mac. Pick up where you left off and choose exactly what you seed.</p>
+      <div class="eyebrow">Free to use · No ads · No account required</div>
+      <h1 id="headline">Download. Seed. <em>Done.</em></h1>
+      <p>A lightweight, open-source BitTorrent client for Mac, powered by Rust. Download what you want and choose what you seed.</p>
       <div class="actions">
         <a class="download" href="https://github.com/felipepkgs/hardline/releases/latest/download/Hardline.app.zip">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
           Download for Mac
         </a>
-        <a href="#install">Install with Homebrew</a>
+        <a href="#brew">Install with Homebrew</a>
       </div>
       <small>Apple Silicon · macOS 11+ · <a href="#windows">Windows preview</a></small>
     </section>
 
     <section id="preview" aria-label="Hardline screenshots">
+      <h2>Fits your <em>taste.</em></h2>
       <div class="views" role="group" aria-label="Choose a screenshot">
-        <button data-view="liquidglass" aria-pressed="true">Liquid Glass</button>
-        <button data-view="directive" aria-pressed="false">Directive</button>
-        <button data-view="finch" aria-pressed="false">Finch</button>
-        <button data-view="construct" aria-pressed="false">Construct</button>
-        <button data-view="settings" aria-pressed="false">Settings</button>
+        <button data-view="liquidglass" data-caption="Liquid Glass feels at home on macOS." aria-pressed="true">Liquid Glass</button>
+        <button data-view="directive" data-caption="Directive pairs warm paper with precise type." aria-pressed="false">Directive</button>
+        <button data-view="finch" data-caption="Finch takes its cues from a surveillance terminal." aria-pressed="false">Finch</button>
+        <button data-view="construct" data-caption="Construct brings the green glow of the Matrix to your queue." aria-pressed="false">Construct</button>
+        <button data-view="settings" data-caption="Settings put file selection, speed limits and seeding in one place." aria-pressed="false">Settings</button>
       </div>
+      <p id="caption" aria-live="polite">Liquid Glass feels at home on macOS.</p>
       <a class="window" href="screenshots/hardline-current-liquidglass.png?v=gallery" title="Open full-size screenshot">
         <img width="900" height="700" fetchpriority="high" src="screenshots/hardline-current-liquidglass.png?v=gallery" alt="Native macOS Liquid Glass with the primary display’s wallpaper behind a fictional queue showing transfer progress and speeds">
       </a>
     </section>
 
-    <section class="features wrap" id="features">
-      <div>
-        <h2>Right where <br>you left <em>off.</em></h2>
-        <p>Paste a magnet link or drop a torrent file. Close the window and transfers keep running on your Mac. Quit the app and your queue returns when you reopen it.</p>
+    <section class="wrap brew" id="brew">
+        <h2>Install with Homebrew</h2>
+        <div class="command"><code>brew install --cask felipepkgs/hardline/hardline</code><button class="copy" aria-live="polite">Copy command</button></div>
+    </section>
+
+    <section class="wrap story">
+      <h2>Let the queue <em>take care of itself.</em></h2>
+      <div class="benefits">
+        <div><h3>Add it and walk away</h3>
+          <p>Paste a magnet link or drop a .torrent file. For torrents with multiple files, pick the ones you want. By default, Hardline selects them all after 45 seconds. You can turn that off in Settings.</p></div>
+        <div><h3>Close the window. Keep downloading.</h3>
+          <p>On Mac, transfers continue in the background. Check progress in the Dock. If you quit Hardline, your queue returns when you reopen it.</p></div>
+        <div><h3>Seed on your terms</h3>
+          <p>Seeding is off by default. Turn it on for individual torrents or set a new default. Set a time limit, a share ratio or both. Hardline stops seeding at the first limit you reach.</p></div>
+        <div><h3>Make room for a call</h3>
+          <p>Use Slow Mode to limit downloads and uploads together. Switch it off when you’re ready to use your usual speeds again.</p></div>
       </div>
-      <div>
-        <h3>Seed on your terms</h3>
-        <p>By default, uploads stop when a download finishes. Keep seeding a single torrent or change the default for new downloads.</p>
-        <h3>Keep the files you want</h3>
-        <p>Remove a torrent from the queue and keep its files. If you choose to delete them, Hardline checks ownership before moving files to Trash.</p>
+    </section>
+
+    <section class="wrap story engine">
+      <div><div class="eyebrow">Rust + Tauri</div><h2>Built to stay <em>out of the way.</em></h2></div>
+      <div><p>Hardline runs transfers inside the app with librqbit, a BitTorrent engine written in Rust. Tauri uses the webview already on your Mac, keeping the download small and leaving you with one app to manage.</p>
+        <p class="size">7.2 MB ZIP · 18.1 MB unpacked<br><a href="https://github.com/felipepkgs/hardline/releases/tag/v2.0.1">Mac release v2.0.1</a></p>
+      </div>
+    </section>
+
+    <section class="wrap story trust">
+      <h2>Your computer.<br>Your <em>queue.</em></h2>
+      <div><p>Hardline is free and open source under the MIT license. No ads, subscriptions, accounts or analytics.</p>
+        <a href="https://github.com/felipepkgs/hardline">Explore the source code ↗</a>
       </div>
     </section>
 
     <section class="install" id="install">
       <div class="wrap">
-        <h2>Get Hardline</h2>
-        <h3>Homebrew</h3>
-        <div class="command"><code>brew install --cask felipepkgs/hardline/hardline</code><button class="copy" aria-live="polite">Copy</button></div>
-        <p>To update, run <code>brew upgrade --cask felipepkgs/hardline/hardline</code>.</p>
-        <details open>
-          <summary>Mac download without Homebrew</summary>
+        <h2>Get <em>Hardline</em></h2>
+        <p><a href="#brew">Install with Homebrew</a> or download a ZIP below. To update with Homebrew, run <code>brew upgrade --cask felipepkgs/hardline/hardline</code>.</p>
+        <details open id="mac">
+          <summary>Download directly for Mac</summary>
           <p><a href="https://github.com/felipepkgs/hardline/releases/latest/download/Hardline.app.zip">Download the Apple Silicon ZIP ↓</a>, unzip it and move Hardline.app to Applications. Requires macOS 11 or later. The app is ad hoc signed and hasn’t been notarized. macOS may ask you to approve the first launch in Privacy &amp; Security.</p>
         </details>
         <details id="windows">
@@ -90,8 +111,17 @@
   </main>
   <footer class="wrap">
     <a class="brand" href="#top"><img src="assets/icon.png" alt="">Hardline</a>
-    <span>Rust + Tauri · MIT · <a href="https://icons8.com">Icons8</a></span>
-    <a href="https://github.com/felipepkgs/hardline/releases">Releases ↗</a>
+    <div><strong>Project</strong>
+      <a href="https://github.com/felipepkgs/hardline">Source code</a>
+      <a href="https://github.com/felipepkgs/hardline/issues">Report an issue</a>
+      <a href="https://github.com/felipepkgs/hardline/blob/main/LICENSE">MIT license</a>
+      <a href="https://icons8.com">Icons by Icons8</a>
+    </div>
+    <div><strong>Downloads</strong>
+      <a href="#mac">macOS</a>
+      <a href="#windows">Windows preview</a>
+      <a href="https://github.com/felipepkgs/hardline/releases/latest">Latest release<!--version--></a>
+    </div>
   </footer>
   <script src="site.js?v=gallery"></script>
 </body>

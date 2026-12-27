@@ -26,7 +26,7 @@ header a,footer a,.download,.window { text-decoration: none }
 .brand { gap: 9px; font-size: 20px; font-weight: 700; letter-spacing: -.04em }
 .brand img { width: 32px; border-radius: 24% }
 nav a { padding-block: 10px; font-weight: 500 }
-.hero { text-align: center; padding: clamp(34px,5vw,80px) 5vw 0 }
+.hero { text-align: center; padding: clamp(24px,3vw,48px) 5vw 0 }
 h1,h2 { font-weight: 600; letter-spacing: -.05em; line-height: 1.06 }
 h1 { font-size: clamp(52px,7.8vw,110px) }
 em { font: italic 1.05em/1 Georgia,serif; color: var(--accent); letter-spacing: -.05em }
@@ -43,7 +43,7 @@ p,small,footer span { color: var(--muted) }
 }
 .hero small { display: block; margin-top: 14px }
 #preview {
-  padding: 52px 0 0;
+  padding: 36px 0 0;
   position: relative;
   isolation: isolate;
 }
@@ -58,7 +58,7 @@ p,small,footer span { color: var(--muted) }
 }
 .views {
   width: fit-content;
-  margin: 0 auto 22px;
+  margin: 0 auto 8px;
   background: #fffaf4ed;
   border-radius: 99px;
   padding: 4px;
@@ -69,27 +69,44 @@ p,small,footer span { color: var(--muted) }
 .views [aria-pressed=true],.copy { color: white; background: var(--ink) }
 .window {
   display: block;
-  width: min(85%,880px);
+  width: min(92%,960px);
   margin: auto;
   overflow: hidden;
   border-radius: clamp(10px, 2vw, 20px);
   background: transparent;
-  box-shadow: none;
+  box-shadow: 0 2px 5px #281e2212,0 20px 48px #281e221c;
 }
-.window img { display: block; width: 100%; height: auto }
+.window img { display: block; width: 100%; height: auto; outline: 1px solid oklch(0 0 0 / .1); outline-offset: -1px; border-radius: inherit }
 
-.features {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10%;
-  padding-block: clamp(80px,10vw,146px);
+#preview h2 { text-align: center; font-size: 28px; margin-bottom: 14px }
+#caption { text-align: center; font-size: 14px; margin: 0 auto 16px; width: 90%; text-wrap: balance }
+.eyebrow,.size { font: 13px/1.6 var(--mono); color: var(--accent); margin-bottom: 14px }
+.story { display: grid; grid-template-columns: minmax(0,4fr) minmax(0,5fr); gap: 8%; padding-block: clamp(52px,7vw,100px) }
+.story h2 { text-wrap: balance }
+.benefits { display: grid; gap: 30px }
+.benefits h3 { margin: 0 0 4px }
+.engine,.trust { position: relative }
+.engine::before,.trust::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: 2px;
+  background: linear-gradient(to right,var(--line) var(--fill),var(--rule) var(--fill));
+  --line: #1460aa; --fill: 68%;
 }
+.trust::before { --line: #147247; --fill: 34% }
+@property --fill { syntax: "<percentage>"; inherits: false; initial-value: 0% }
+@keyframes transfer { from { --fill: 0% } to { --fill: 99% } }
+.engine::before { animation: transfer 50s linear -34s infinite }
+.trust::before { animation: transfer 70s linear -24s infinite }
+.size,.trust a { display: inline-block; margin-top: 22px; font-weight: 600 }
+footer { align-items: flex-start; justify-content: start; gap: 10% }
+footer .brand { margin-inline-end: auto }
+footer div { display: grid; gap: 6px }
+.copy { flex: none; min-width: 145px }
 h2 { font-size: clamp(44px,5vw,72px); margin-bottom: 24px }
 h3 { font-size: 20px; letter-spacing: -.03em; margin: 24px 0 4px }
-.features p { max-width: 46ch }
+
 .install { background: #f5ede4; padding: clamp(54px,7vw,96px) 0 }
 .install .wrap { max-width: 730px }
-.command { margin: 14px 0; padding: 12px 14px 12px 22px; background: var(--paper); border-radius: 14px; justify-content: space-between }
+.command { margin: 14px 0; padding: 12px 14px; background: var(--paper); border-radius: 40px; justify-content: space-between }
 code { font: .9em/1.6 var(--mono); overflow-wrap: anywhere }
 details { border-top: 1px solid var(--rule); padding: 20px 0 }
 details:first-of-type { margin-top: 34px }
@@ -117,16 +134,27 @@ details p { padding-top: 10px }
   #preview::before { background-size: 130% 100% }
   .window { width: 92% }
 
-  .views { margin-bottom: 16px; gap: 0 }
-  .views button { font-size: clamp(11px,3vw,14px); padding: 10px 1.9vw }
-  .features { grid-template-columns: 1fr; gap: 30px; max-width: 520px }
-  .features h2 { font-size: clamp(38px,10vw,54px) }
-  .command { padding: 14px; gap: 10px; font-size: 14px }
-  footer { flex-wrap: wrap }
-  footer span { order: 1; width: 100% }
+  .views { flex-wrap: wrap; justify-content: center; max-width: 94%; gap: 0; border-radius: 24px }
+  .views button { padding: 10px 12px }
+  #caption { min-height: 3.2em }
+  .story { grid-template-columns: minmax(0,1fr); gap: 20px; max-width: 520px }
+  .story h2 { margin: 0 }
+  h2 { font-size: clamp(36px,9vw,50px) }
+  .command { flex-wrap: wrap; padding: 16px; gap: 10px; border-radius: 18px }
+  footer { flex-wrap: wrap; gap: 24px }
+  footer .brand { width: 100% }
 }
-@media (max-width:420px) {
+@media (max-width:540px) {
+  .views { max-width: 350px; width: 94% }
   .actions { flex-direction: column; gap: 12px }
   header nav a:first-child { display: none }
-  .views button { padding-inline: 1.45vw }
+  h1 { font-size: 12vw }
+  .eyebrow { font-size: 12px }
 }
+.brew { max-width: 610px; padding-top: 42px }
+.brew h2 { text-align: center; font-size: 21px; margin-bottom: 12px; letter-spacing: -.025em }
+.brew .command { background: #f5ede4 }
+.benefits h3::before { display: inline-block; width: 1.25em; color: #1460aa; content: "↓" }
+.benefits div:nth-child(2) h3::before { content: "↘" }
+.benefits div:nth-child(3) h3::before { content: "↑"; color: #147247 }
+.benefits div:last-child h3::before { content: "⇅"; color: var(--muted) }

@@ -11,6 +11,10 @@ for (const button of views) {
     for (const other of views) other.setAttribute("aria-pressed", String(button === other));
     frame.href = view === "liquidglass" ? glass : "screenshots/hardline-current-" + view + ".png" + imageVersion;
     screenshot.src = frame.href;
+    document.querySelector("#caption").textContent = button.dataset.caption;
+    if (matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+      screenshot.animate([{opacity: .75}, {opacity: 1}], {duration: 180, easing: "ease-out"});
+    }
     screenshot.alt = view === "settings"
       ? "Liquid Glass settings with 60% opacity, three active downloads and 64 peers per torrent"
       : "Hardline in " + button.textContent + " with fictional transfers showing speed and progress";
@@ -34,8 +38,8 @@ copy.addEventListener("click", async () => {
     copy.textContent = "Copied";
   } catch {
     window.getSelection().selectAllChildren(command);
-    copy.textContent = "Selected";
+    copy.textContent = "Copy selected text";
   }
   clearTimeout(reset);
-  reset = setTimeout(() => copy.textContent = "Copy", 1800);
+  reset = setTimeout(() => copy.textContent = "Copy command", 1800);
 });
