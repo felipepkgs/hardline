@@ -196,13 +196,10 @@ function render(s) {
     }
     if (!t.error && (t.up > 0 || (t.done && t.seed))) details.append(" · ",rate("upload",t.up));
     details.append(eta(t));
-    const status = row.querySelector(".status");
     const failed = Boolean(t.error) && t.status !== "Removal pending";
-    status.hidden = failed;
     const more = row.querySelector(".more");
     if (t.choosing && !more.firstElementChild) more.replaceChildren(glyph("choose"));
     if (!t.choosing && more.firstElementChild) more.textContent = "•••";
-    status.textContent = t.status;
     row.dataset.status = failed ? "failed" : t.done ? "complete" : t.paused || t.status === "Queued" ? "paused" : "active";
     const failure = row.querySelector(".failure");
     failure.hidden = !failed;
@@ -212,9 +209,17 @@ function render(s) {
     retryButton.setAttribute("aria-label", retryButton.textContent + " " + t.name);
     row.querySelector(".track").hidden = failed && !t.total;
     const percent = t.done ? 100 : t.total ? Math.min(99,Math.floor(100 * t.bytes/t.total)) : 0;
-    row.querySelector(".track small").textContent = t.total ? percent + "%" : "—";
+    const label = row.querySelector(".track small");
+    let state = t.status;
+    if (failed) state = "Needs attention";
+    else if (t.done) state = t.seed ? "↑ Seeding" : "Complete";
+    else if (t.paused) state = "Ⅱ Paused";
+    else if (t.status === "Queued") state = "Queued";
+    else if (t.choosing) state = "Choosing files";
+    else if (t.total) state = `↓ ${percent}%`;
+    label.textContent = state;
     const bar = row.querySelector("progress");
-    bar.setAttribute("aria-label", "Download progress for " + t.name);
+    bar.setAttribute("aria-label", (t.done && t.seed ? "Seeding progress" : "Download progress") + " for " + t.name);
     if (t.total) bar.value = percent; else bar.removeAttribute("value");
     const seed = row.querySelector(".seed");
     seed.hidden = !t.done; seed.textContent = t.seed ? "Seed on" : "Seed off";

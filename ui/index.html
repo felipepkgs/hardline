@@ -47,8 +47,11 @@
 <template id="row">
   <article>
     <img class="payload" alt="" src="icons/document.svg">
-    <div class="name"><strong></strong><small class="details"></small><small class="status"></small></div>
-    <div class="track"><small></small><progress max="100" aria-label="Download progress"></progress></div>
+    <div class="name">
+      <strong></strong>
+      <small class="details"></small>
+      <div class="track"><small></small><progress max="100" aria-label="Torrent progress"></progress></div>
+    </div>
     <button class="seed"></button>
     <button class="more" aria-label="Torrent actions">•••</button>
     <div class="failure" hidden><span></span><button>Retry</button></div>
