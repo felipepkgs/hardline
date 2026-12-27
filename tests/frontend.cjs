@@ -12,7 +12,7 @@ async function main() {
     const errors = [];
     page.on("pageerror",e => errors.push(e.message));
     await page.addInitScript(({folder,items}) => {
-      const settings = {theme:"liquidglass", opacity:85, peer_limit:64, folder,seed:false,notify:true};
+      const settings = {theme:"liquidglass", opacity:85, peer_limit:64, folder,seed:false,notify:true,auto_select_all:true};
       window.demoItems = items;
       let suspended = false;
       window.__TAURI__ = {
@@ -65,6 +65,7 @@ async function main() {
     assert.equal(await page.evaluate(()=>document.activeElement.id),"theme");
     assert.equal((await page.locator("dialog").boundingBox()).width,640);
     assert.equal(await page.locator("#opacity").inputValue(),"85");
+    assert.equal(await page.locator("#auto-select-all").isChecked(),true);
     await page.locator("#opacity").press("End");
     await page.clock.fastForward(2100);
     const alpha = () => page.evaluate(()=>{
@@ -86,11 +87,17 @@ async function main() {
     await page.locator("#down_limit").fill("256");
     await page.locator("#ratio_limit").fill("1.5");
     await page.locator("#opacity").press("ArrowRight");
+    await page.locator("#auto-select-all").uncheck();
     await page.getByRole("button",{name:"Save",exact:true}).click();
     await page.locator("#settings").click();
     assert.equal(await page.locator("#down_limit").inputValue(),"256");
     assert.equal(await page.locator("#ratio_limit").inputValue(),"1.5");
     assert.equal(await page.locator("#opacity").inputValue(),"86");
+    assert.equal(await page.locator("#auto-select-all").isChecked(),false);
+    await page.locator("#auto-select-all").check();
+    await page.getByRole("button",{name:"Save",exact:true}).click();
+    await page.locator("#settings").click();
+    assert.equal(await page.locator("#auto-select-all").isChecked(),true);
     await page.locator("#theme").selectOption("finch");
     assert.equal(await page.locator("#opacity").isVisible(),false);
     await page.keyboard.press("Escape");
@@ -343,8 +350,19 @@ async function main() {
     await page.locator(".file-choice input").last().check();
     await page.getByRole("button",{name:"Download selected"}).click();
     assert.deepEqual(await page.evaluate(()=>window.selection),[2]);
+    await page.evaluate(async()=>{
+      Object.assign(window.demoItems[0],{choosing:true,status:"Choose files"});
+      await refresh();
+    });
+    await page.locator(".more").first().click();
+    await page.getByRole("button",{name:"Choose files…",exact:true}).click();
+    await page.evaluate(async()=>{
+      Object.assign(window.demoItems[0],{choosing:false,status:"Downloading"});
+      await refresh();
+    });
+    assert.equal(await page.locator("#panel").evaluate(e=>e.open),false);
     assert.deepEqual(errors,[]);
-    console.log("Passed themes, opacity, compact settings, error recovery, speeds, titles, assets, duplicates, focus, hints and seeding.");
+    console.log("Passed themes, settings, file selection, error recovery, speeds, titles, assets, duplicates, focus, hints and seeding.");
   } finally { await browser.close(); }
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

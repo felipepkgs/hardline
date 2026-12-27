@@ -16,6 +16,8 @@ Read [HARDLINE.md](HARDLINE.md) for app requirements and [AGENTS.md](AGENTS.md) 
 
 Download controls are merged into main. Keep the release workflow manual and wait for explicit approval.
 
+- Multi-file torrents now default to selecting all after 45 seconds. The setting is persisted and can be disabled in Settings; queue-level timing continues even when the picker is closed.
+
 - Queue order now determines priority. The scheduler in `src/scheduler.rs` handles slots, upload counters, seeding limits and Dock progress. Metadata checks and seeding do not consume download slots.
 - The file picker stores original torrent indices, including gaps for padding. The engine can open every path, so keep reservation and identity checks for skipped files. Only the selected payload counts toward the free space estimate. Allow extra space for shared pieces.
 - Connected seeds provide a lower bound on availability. The engine exposes no peer piece maps here. A swarm without a connected seed may still contain every piece.

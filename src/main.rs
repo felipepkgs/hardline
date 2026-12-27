@@ -171,6 +171,9 @@ fn main() {
                         _ = drives.tick() => queue.recover_drives(&mut missing).await,
                         _ = queue.session.cancellation_token().cancelled() => break,
                         _ = tokio::time::sleep(Duration::from_millis(400)) => {
+                            if let Err(e) = queue.auto_select_waiting().await {
+                                eprintln!("Automatic file selection failed: {e}");
+                            }
                             if let Err(e) = queue.tick().await { eprintln!("Queue update failed: {e}"); }
                             #[cfg(target_os="macos")]
                             {

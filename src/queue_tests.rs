@@ -145,6 +145,7 @@ async fn loopback_transfer_restore_upload_and_removal() -> Result<()> {
     .await?;
     let mut settings = q.snapshot().await.settings;
     assert!(!settings.seed && settings.notify);
+    assert!(settings.auto_select_all);
     settings.notify = false;
     let mut invalid = settings.clone();
     invalid.peer_limit = 100;
@@ -308,6 +309,7 @@ async fn migrates_saved_settings_to_liquid_glass_and_64_peers() -> Result<()> {
     assert_eq!(settings.peer_limit, DEFAULT_PEER_LIMIT);
     assert!(settings.seed);
     assert!(!settings.notify);
+    assert!(settings.auto_select_all);
     assert_eq!(q.snapshot().await.items.len(), 1);
     assert_eq!(
         serde_json::from_slice::<Store>(&fs::read(data.join("queue.json"))?)?.version,
@@ -392,6 +394,73 @@ async fn selective_download() -> Result<()> {
     e.sent = 0;
     e.seed_ms = 60000;
     assert!(scheduler::limit_reached(&e, &settings, 100));
+    q.session.stop().await;
+    seeder.stop().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn auto_selects_all_files_after_timeout_when_enabled() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().canonicalize()?;
+    let source = root.join("bundle");
+    let dest = root.join("downloads");
+    let seeder = local_session(&source, false).await?;
+    for name in ["first", "second"] {
+        fs::write(source.join(name), vec![42; 65536])?;
+    }
+    let (torrent, _) = seeder
+        .create_and_serve_torrent(&source, CreateTorrentOptions::default())
+        .await?;
+    let id = torrent.info_hash().as_string();
+    let q = Queue::open(
+        root.join("state"),
+        dest.clone(),
+        local_session(&dest, false).await?,
+    )
+    .await?;
+    assert!(q.snapshot().await.settings.auto_select_all);
+    let file = root.join("fixture.torrent");
+    fs::write(&file, torrent.as_bytes()?)?;
+    q.add(file.to_string_lossy().into()).await?;
+    timeout(Duration::from_secs(5), async {
+        while !q.snapshot().await.items[0].choosing {
+            sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_secs();
+    {
+        let mut state = q.state.lock().await;
+        state.store.items[0].waiting_since = Some(now.saturating_sub(44));
+    }
+    q.auto_select_waiting().await?;
+    assert!(q.snapshot().await.items[0].choosing);
+    let mut settings = q.snapshot().await.settings;
+    settings.auto_select_all = false;
+    q.settings(settings.clone()).await?;
+    {
+        let mut state = q.state.lock().await;
+        state.store.items[0].waiting_since = Some(0);
+    }
+    q.auto_select_waiting().await?;
+    assert!(q.snapshot().await.items[0].choosing);
+    let indices = q
+        .choices(&id)
+        .await?
+        .into_iter()
+        .map(|file| file.index)
+        .collect::<Vec<_>>();
+    settings.auto_select_all = true;
+    q.settings(settings).await?;
+    q.auto_select_waiting().await?;
+    let state = q.state.lock().await;
+    let entry = &state.store.items[0];
+    assert!(entry.waiting.is_empty());
+    assert_eq!(entry.selected.as_ref(), Some(&indices));
+    drop(state);
     q.session.stop().await;
     seeder.stop().await;
     Ok(())

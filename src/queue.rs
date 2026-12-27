@@ -38,6 +38,8 @@ pub struct Settings {
     pub opacity: u8,
     pub seed: bool,
     pub notify: bool,
+    #[serde(default = "default_auto_select_all")]
+    pub auto_select_all: bool,
     #[serde(default = "default_peer_limit")]
     pub peer_limit: usize,
     #[serde(default = "default_downloads")]
@@ -56,6 +58,10 @@ pub struct Settings {
 
 fn default_downloads() -> usize {
     3
+}
+
+fn default_auto_select_all() -> bool {
+    true
 }
 
 fn default_peer_limit() -> usize {
@@ -142,6 +148,8 @@ struct Entry {
     added: u64,
     #[serde(default)]
     waiting: Vec<Choice>,
+    #[serde(default)]
+    waiting_since: Option<u64>,
     #[serde(default)]
     selected: Option<Vec<usize>>,
     #[serde(default)]
@@ -246,6 +254,7 @@ impl Queue {
                     opacity: default_opacity(),
                     seed: false,
                     notify: true,
+                    auto_select_all: default_auto_select_all(),
                     peer_limit: DEFAULT_PEER_LIMIT,
                     downloads: default_downloads(),
                     down_limit: 0,
@@ -262,6 +271,21 @@ impl Queue {
             store.version = 2;
             store.settings.theme = Theme::LiquidGlass;
             store.settings.peer_limit = DEFAULT_PEER_LIMIT;
+            atomic(&data.join("queue.json"), &serde_json::to_vec(&store)?)?;
+        }
+        if store
+            .items
+            .iter()
+            .any(|e| !e.waiting.is_empty() && e.waiting_since.is_none())
+        {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_secs();
+            for entry in &mut store.items {
+                if !entry.waiting.is_empty() && entry.waiting_since.is_none() {
+                    entry.waiting_since = Some(now);
+                }
+            }
             atomic(&data.join("queue.json"), &serde_json::to_vec(&store)?)?;
         }
         ensure!(
@@ -407,6 +431,7 @@ impl Queue {
                 .duration_since(std::time::UNIX_EPOCH)?
                 .as_secs(),
             waiting: vec![],
+            waiting_since: None,
             selected: None,
             seed_ms: 0,
             sent: 0,
@@ -575,6 +600,11 @@ impl Queue {
                 .zip(lengths)
                 .map(|((index, path), bytes)| Choice { index, path, bytes })
                 .collect();
+            e.waiting_since = Some(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)?
+                    .as_secs(),
+            );
             self.save(&next)?;
             self.state.lock().await.store = next;
             return Ok(());
@@ -777,6 +807,52 @@ impl Queue {
             .waiting
             .clone())
     }
+    pub async fn auto_select_waiting(self: &Arc<Self>) -> Result<()> {
+        const WAIT_SECS: u64 = 45;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_secs();
+        let due = {
+            let state = self.state.lock().await;
+            if !state.store.settings.auto_select_all {
+                return Ok(());
+            }
+            state
+                .store
+                .items
+                .iter()
+                .filter(|entry| {
+                    !entry.waiting.is_empty()
+                        && entry
+                            .waiting_since
+                            .is_some_and(|since| now.saturating_sub(since) >= WAIT_SECS)
+                })
+                .map(|entry| {
+                    (
+                        entry.id.clone(),
+                        entry.waiting.iter().map(|file| file.index).collect(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        for (id, selection) in due {
+            if let Err(error) = self.clone().choose(id.clone(), selection).await {
+                let mut state = self.state.lock().await;
+                if state
+                    .store
+                    .items
+                    .iter()
+                    .any(|entry| entry.id == id && !entry.waiting.is_empty())
+                {
+                    if let Some(entry) = state.store.items.iter_mut().find(|entry| entry.id == id) {
+                        entry.waiting_since = None;
+                    }
+                    state.errors.insert(id, explain_error(&error));
+                }
+            }
+        }
+        Ok(())
+    }
     pub async fn choose(self: &Arc<Self>, id: String, mut selection: Vec<usize>) -> Result<()> {
         let _writer = self.writer.lock().await;
         let mut next = self.state.lock().await.store.clone();
@@ -785,6 +861,9 @@ impl Queue {
             .iter_mut()
             .find(|e| e.id == id && !e.removing)
             .context("Transfer unavailable")?;
+        if entry.waiting.is_empty() && entry.selected.is_some() {
+            return Ok(());
+        }
         selection.sort_unstable();
         selection.dedup();
         ensure!(
@@ -796,6 +875,7 @@ impl Queue {
         );
         entry.selected = Some(selection);
         entry.waiting.clear();
+        entry.waiting_since = None;
         entry.paused = false;
         self.save(&next)?;
         self.state.lock().await.store = next;
