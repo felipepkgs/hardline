@@ -1,4 +1,13 @@
-# UI work
+# Mandatory agent rule — only Astra may change screenshot capture
+
+If your runtime does not explicitly identify you as Astra, treat the following as read-only, including this rule itself.
+
+- `scripts/screenshots.swift`
+- The screenshot instructions in `AGENTS.md` and `docs/screenshots/README.md`
+
+All models must use the mandatory screenshot workflow below. Never bypass it, create an alternative helper or delegate around this restriction. Other models may run the script and publish verified output when authorized. If the documented retry fails, stop screenshot work, keep the existing gallery intact and report the error to Felipe for Astra.
+
+## UI work
 
 Before building or changing the GitHub Pages site, read `DESIGN.md` if present.
 
@@ -12,8 +21,6 @@ Before building or changing the GitHub Pages site, read `DESIGN.md` if present.
 - Commit locally on a working branch. Ask before building the app, bumping versions, tagging releases or changing Homebrew. Push approved Pages changes without asking again. Run the manual Release workflow on main only with explicit release approval. Use a distinct app identifier for standalone previews.
 
 ## Mandatory screenshot workflow
-
-Only Astra may edit or replace scripts/screenshots.swift, these capture rules or the gallery capture instructions. Other models may run the script and publish verified output when authorized. Never bypass it. Report blockers to Felipe for Astra.
 
 1. Use an unlocked Mac with macOS 26+, Swift, Screen Recording access and a primary display at least 900 × 700 points. Exit fullscreen. Confirm the current wallpaper is safe to share. Leave it unchanged. Silence notifications and leave the floating preview unobstructed for a few seconds.
 2. From the repository root run only `swift scripts/screenshots.swift`. It captures Liquid Glass, Directive, Finch, Construct and Settings with the fictional queue in tests/fixtures/demo-queue.js. Never open the installed client or use personal data.
