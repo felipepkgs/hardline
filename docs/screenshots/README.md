@@ -1,10 +1,5 @@
 # Hardline screenshots
 
-The GitHub Pages carousel uses the screenshots in this directory:
+Run `swift scripts/screenshots.swift` from the repository root. Follow [the mandatory capture and review steps](../../AGENTS.md#mandatory-screenshot-workflow). Only Astra may change the capture workflow.
 
-- `hardline-current-liquidglass.png` is a native `NSGlassEffectView` capture over the macOS Golden Gate Sunset wallpaper, with the fictional queue from `tests/fixtures/demo-queue.js`.
-- `hardline-current-directive.png`, `hardline-current-finch.png`, and `hardline-current-construct.png` are browser captures of that same queue.
-- `hardline-current-settings.png` is a browser capture of Settings with the 45-second file-selection option enabled.
-- `hardline-glass-golden-gate.png` is an earlier native capture retained for reference; the carousel uses `hardline-current-liquidglass.png`.
-
-The native Glass capture uses `scripts/capture-glass.swift` with the approved Golden Gate Sunset wallpaper as its backdrop. It crops to the app only and does not commit the wallpaper image.
+The five hardline-current PNGs use native macOS WebKit and the same fictional queue. Liquid Glass and Settings show the primary display’s wallpaper through native glass. The script writes review files under target/ and never publishes them.

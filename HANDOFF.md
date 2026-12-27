@@ -7,7 +7,7 @@ Read [HARDLINE.md](HARDLINE.md) for app requirements and [AGENTS.md](AGENTS.md) 
 ## Current state
 
 - The app has four themes. Liquid Glass is the default with adjustable opacity. Finch uses regular Electrolize, gray controls, dotted separators, colored transfer states and outline icons.
-- Current branch `feature/expressive-transfer-progress` puts each torrent's direction-coded progress line under its metadata. Downloads show `↓` and the percentage; active seeds show `↑ Seeding`. Check `target/ui-check/liquidglass-900.png` for the fictional browser preview.
+- Current branch `feature/expressive-transfer-progress` puts each torrent's direction-coded progress line under its metadata. Downloads show `↓` and the percentage; active seeds show `↑ Seeding`. Use `swift scripts/screenshots.swift` for screenshots.
 - The Liquid Glass icons and the approved screenshot are merged on main. The Pages gallery uses the screenshot with the fictional Northern Skies queue.
 - The capture helper layers the wallpaper behind the preview. The Swift helper, browser checks and historical HTML prototype use `tests/fixtures/demo-queue.js`. Follow [AGENTS.md](AGENTS.md) for capture and inspection.
 - The macOS app is the supported target. Windows runtime behavior still needs verification on Windows.

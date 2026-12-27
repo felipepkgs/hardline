@@ -16,21 +16,19 @@ func capture(_ arguments: [String]) throws {
 }
 
 func wallpaperImage() throws -> NSImage {
-  if let path = CommandLine.arguments.dropFirst().first {
-    guard let image = NSImage(contentsOfFile: path) else { fail("Cannot read wallpaper image at \(path).") }
-    return image
-  }
-
   let display = CGDisplayBounds(CGMainDisplayID())
-  let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, 0) as? [[String: Any]] ?? []
-  guard let window = windows.first(where: { window in
+  let windows = CGWindowListCopyWindowInfo(.optionAll, 0) as? [[String: Any]] ?? []
+  let matches = windows.filter { window in
     guard let pid = window[kCGWindowOwnerPID as String] as? Int32,
       let bounds = window[kCGWindowBounds as String] as? NSDictionary
     else { return false }
     return NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.apple.wallpaper.agent"
       && CGRect(dictionaryRepresentation: bounds) == display
-  }), let id = window[kCGWindowNumber as String] as? Int else {
-    fail("The primary wallpaper window is unavailable. Exit fullscreen and retry, or pass the path to an approved wallpaper image.")
+  }
+  let visible = matches.filter { $0[kCGWindowIsOnscreen as String] as? Bool == true }
+  let candidates = visible.isEmpty ? matches : visible
+  guard candidates.count == 1, let window = candidates.first, let id = window[kCGWindowNumber as String] as? Int else {
+    fail("The primary wallpaper window is unavailable. Exit fullscreen on the primary display and retry.")
   }
 
   let path = "target/glass-wallpaper-\(UUID()).png"
@@ -44,10 +42,10 @@ func wallpaperImage() throws -> NSImage {
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
-let output = "target/glass-preview.png"
-if FileManager.default.fileExists(atPath: output) {
-  try FileManager.default.removeItem(atPath: output)
-}
+guard CommandLine.arguments.count == 1 else { fail("No arguments allowed. Only the live wallpaper window can be used.") }
+let views = ["liquidglass", "directive", "finch", "construct", "settings"]
+let output = "target/gallery-" + UUID().uuidString
+try FileManager.default.createDirectory(atPath: output, withIntermediateDirectories: true)
 guard let screen = NSScreen.screens.first?.frame, screen.width >= 900, screen.height >= 700 else {
   fail("Primary display is unavailable or smaller than 900 × 700 points.")
 }
@@ -64,7 +62,7 @@ base.layer?.contentsGravity = .resizeAspectFill
 backdrop.contentView = base
 backdrop.level = .floating
 backdrop.hasShadow = false
-backdrop.orderFrontRegardless()
+
 let win = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
 win.isOpaque = false
 win.backgroundColor = .clear
@@ -74,9 +72,9 @@ let config = WKWebViewConfiguration()
 let fixture = try String(contentsOfFile: "tests/fixtures/demo-queue.js", encoding: .utf8)
 let js = fixture + """
 
-  window.__TAURI__ = {core:{invoke:async()=>({
-    mac:true, version:"0.1.7",
-    settings:{theme:"liquidglass",opacity:60,folder:hardlineDemo.folder,peer_limit:64,notify:true,seed:false},
+  window.__TAURI__ = {core:{invoke:async name => name === "imports" ? [] : ({
+    mac:true, version:"demo",
+    settings:{theme:window.demoTheme || "liquidglass",opacity:60,auto_select_all:true,folder:hardlineDemo.folder,peer_limit:64,notify:true,seed:false},
     items:hardlineDemo.items
   })}};
   """
@@ -88,7 +86,7 @@ let glass = NSGlassEffectView(frame: bounds)
 glass.cornerRadius = 0
 win.contentView = glass
 glass.contentView = web
-win.orderFrontRegardless()
+backdrop.orderFrontRegardless()
 app.activate(ignoringOtherApps: true)
 win.makeKeyAndOrderFront(nil)
 let url = URL(fileURLWithPath: FileManager.default.currentDirectoryPath + "/ui/index.html")
@@ -102,22 +100,39 @@ let check = """
       && [...document.querySelectorAll("article img")].every(icon => icon.complete && icon.naturalWidth > 0);
   })()
   """
-func captureWhenReady(until deadline: Date) {
-  web.evaluateJavaScript(check) { result, _ in
+func captureView(_ index: Int, until deadline: Date) {
+  let view = views[index]
+  let theme = view == "settings" ? "liquidglass" : view
+  let ready = """
+    (() => {
+      if (!document.body || !window.__TAURI__) return false;
+      window.demoTheme = "\(theme)";
+      if (document.body.dataset.theme !== window.demoTheme) return false;
+      if ("\(view)" === "settings" && !document.querySelector("#panel").open) {
+        document.querySelector("#settings").click();
+        return false;
+      }
+      return document.fonts.status === "loaded"
+        && ("\(view)" !== "settings" || document.querySelector("#auto-select-all")?.checked)
+        && \(check);
+    })()
+    """
+  web.evaluateJavaScript(ready) { result, error in
     if result as? Bool == true {
+      guard win.isVisible, NSWindow.windowNumber(at: NSPoint(x: rect.midX, y: rect.midY), belowWindowWithWindowNumber: 0) == win.windowNumber else { fail("Preview lost focus. Discard this run.") }
       do {
-        try capture(["-R\(x),\(y),900,700", output])
+        try capture(["-R\(x),\(y),900,700", "\(output)/hardline-current-\(view).png"])
+      } catch { fail(error.localizedDescription) }
+      if index + 1 == views.count {
         print(output)
         exit(0)
-      } catch {
-        fail(error.localizedDescription)
       }
+      captureView(index + 1, until: Date().addingTimeInterval(8))
+      return
     }
-    guard Date() < deadline else { fail("Fictional queue or icons did not render. Check ui/ and tests/fixtures/demo-queue.js.") }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { captureWhenReady(until: deadline) }
+    guard Date() < deadline else { fail("Could not render \(view). \(error?.localizedDescription ?? "Check the fictional fixture and icons.")") }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { captureView(index, until: deadline) }
   }
 }
-DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-  captureWhenReady(until: Date().addingTimeInterval(5))
-}
+captureView(0, until: Date().addingTimeInterval(8))
 app.run()

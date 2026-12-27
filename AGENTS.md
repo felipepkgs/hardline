@@ -11,21 +11,12 @@ Before building or changing the GitHub Pages site, read `DESIGN.md` if present.
 - Run cargo fmt --check, cargo test --locked, cargo clippy --locked --all-targets -- -D warnings and node tests/frontend.cjs. Keep generated output under target/.
 - Commit locally on a working branch. Ask before building the app, bumping versions, tagging releases or changing Homebrew. Push approved Pages changes without asking again. Run the manual Release workflow on main only with explicit release approval. Use a distinct app identifier for standalone previews.
 
-## Fictional Liquid Glass screenshots
+## Mandatory screenshot workflow
 
-Use this for the Pages gallery or a promotional screenshot. Never open the installed app, add magnets, edit Application Support or use a real queue for a demo.
+Only Astra may edit or replace scripts/screenshots.swift, these capture rules or the gallery capture instructions. Other models may run the script and publish verified output when authorized. Never bypass it. Report blockers to Felipe for Astra.
 
-1. Use an unlocked macOS 26+ desktop with the macOS 26+ SDK, Swift, Screen Recording access and a primary display at least 900 × 700 points. Exit fullscreen mode before capture so the wallpaper layer is available. Confirm its current wallpaper is safe to share. Leave it unchanged. Silence notifications and keep the screen unobstructed during capture.
-2. From the repository root run the following commands. Wait for the script to print the output path and exit successfully.
-
-   ```sh
-   mkdir -p target &&
-     swiftc scripts/capture-glass.swift -o target/capture-glass &&
-     target/capture-glass
-   ```
-
-3. Inspect `target/glass-preview.png` at full size. Verify the app-only crop, wallpaper visible through the glass, fictional data, and no personal data or desktop margins. The shared fixture in `tests/fixtures/demo-queue.js` starts with Northern Skies. Check that Northern Skies shows 68% and 8.6 MiB/s and Birdsong shows 34% and 3.2 MiB/s.
-4. If capture fails, ignore stale output. Check Screen Recording access and display size. If macOS still does not expose a wallpaper window after exiting fullscreen, run `target/capture-glass "/path/to/approved-wallpaper.png"` with the intended wallpaper image. If the queue check fails, compare the fixture with the frontend fields, speed formatting and icon assets. Never fall back to a full desktop screenshot.
-5. For a requested Pages update, replace the image referenced by the gallery in `docs/screenshots/` and check its alt text. Keep the Glass link and image source in `docs/index.html` identical. Pages replaces `?v=gallery` with the commit SHA for the script and Glass image. The carousel inherits that version for every screenshot. Avoid pushing to main while the release workflow is preparing its version commit. Verify the deployed page and images after the Pages workflow succeeds. Keep rounded corners in Pages CSS. Never commit the raw wallpaper or add a separate transfer overlay. No app release is needed.
-
-The helper places the primary display's wallpaper in a separate window behind the transparent Glass preview. Other applications can stay open behind it. It captures only the app rectangle and removes the temporary wallpaper copy. The helper loads `ui/index.html` with a fictional Tauri snapshot. Update the queue in the shared fixture so the native capture, frontend tests and HTML prototype stay in sync. No Rust backend runs.
+1. Use an unlocked Mac with macOS 26+, Swift, Screen Recording access and a primary display at least 900 × 700 points. Exit fullscreen. Confirm the current wallpaper is safe to share. Leave it unchanged. Silence notifications and leave the floating preview unobstructed for a few seconds.
+2. From the repository root run only `swift scripts/screenshots.swift`. It captures Liquid Glass, Directive, Finch, Construct and Settings with the fictional queue in tests/fixtures/demo-queue.js. Never open the installed client or use personal data.
+3. Use only the new directory printed on success. If capture fails, check permissions and fullscreen, then retry. Otherwise stop. Never use wallpaper files, downloads, desktop shots, old images, custom scripts or browser QA output as substitutes. macOS can return a different default image through NSWorkspace.
+4. Inspect all five PNGs at full size. Check the app-only crop, actual wallpaper through Glass, no personal information or overlays, Northern Skies at 68% and 8.6 MiB/s and Birdsong at 34% and 3.2 MiB/s.
+5. For approved Pages updates copy the requested PNGs unchanged into docs/screenshots/ under their generated names. Keep the Glass link and image source identical with ?v=gallery in docs/index.html. Check alt text. Keep rounded corners in CSS. Avoid pushing during release version preparation. Verify the deployed SHA and image bytes. Never commit raw wallpaper or trigger a release for screenshots.
