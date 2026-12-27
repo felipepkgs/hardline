@@ -18,6 +18,6 @@
   <text x="66" y="572" fill="#191919" font-family="monospace" font-size="15">felipepkgs.github.io/hardline</text>
 
   <rect x="548" y="64" width="594" height="470" fill="#f4f3ef" stroke="#b8b6ae" stroke-width="1"/>
-  <image href="../screenshots/directive-desktop.png" x="550" y="66" width="590" height="459" preserveAspectRatio="xMidYMid meet"/>
+  <image href="../screenshots/hardline-current-directive.png" x="550" y="66" width="590" height="459" preserveAspectRatio="xMidYMid meet"/>
   <text x="1140" y="568" text-anchor="end" fill="#55554f" font-family="monospace" font-size="11" letter-spacing="1">SAMPLE QUEUE · DIRECTIVE THEME</text>
 </svg>

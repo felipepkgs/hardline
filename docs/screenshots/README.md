@@ -2,10 +2,8 @@
 
 The GitHub Pages carousel uses the screenshots in this directory:
 
-- `hardline-glass-golden-gate.png` is the native Liquid Glass capture over the current macOS wallpaper.
-- `hardline-current-directive.png`, `hardline-current-finch.png`, and `hardline-current-construct.png` are browser captures from the shared fictional fixture in `tests/fixtures/demo-queue.js`.
-- `hardline-current-settings.png` shows the settings screen.
+- `hardline-current-liquidglass.png`, `hardline-current-directive.png`, `hardline-current-finch.png`, and `hardline-current-construct.png` are browser captures of the shared fictional queue in `tests/fixtures/demo-queue.js`.
+- `hardline-current-settings.png` is a browser capture of Settings with the 45-second file-selection option enabled.
+- `hardline-glass-golden-gate.png` is an earlier native Liquid Glass capture over the macOS wallpaper; it is retained for reference and is not used in the current carousel.
 
-The theme captures share the same fictional queue data and folder so switching themes does not change the example. The native Glass helper uses the same fixture at 60% opacity to show the wallpaper.
-
-After changing the frontend, run `node tests/frontend.cjs` and inspect the regenerated images in `target/ui-check/`. Copy only the theme screenshots that changed to their matching `hardline-current-*.png` files. For Liquid Glass, follow the capture process in `AGENTS.md` and copy the verified image to `hardline-glass-golden-gate.png`.
+The theme captures share the same fictional queue and folder. Browser captures do not represent native macOS wallpaper translucency. To refresh the native Glass image, follow the capture process in `AGENTS.md` and replace only after verifying the wallpaper, app-only crop, and fictional fixture.
