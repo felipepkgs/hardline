@@ -29,7 +29,17 @@
     "targets": [
       "app"
     ],
-    "fileAssociations": [{"ext":["torrent"],"name":"BitTorrent metadata","role":"Viewer","rank":"Alternate","mimeType":"application/x-bittorrent"}],
+    "fileAssociations": [
+      {
+        "ext": [
+          "torrent"
+        ],
+        "name": "BitTorrent metadata",
+        "role": "Viewer",
+        "rank": "Alternate",
+        "mimeType": "application/x-bittorrent"
+      }
+    ],
     "category": "Utility",
     "icon": [
       "icons/icon.png",
