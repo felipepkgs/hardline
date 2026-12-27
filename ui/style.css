@@ -15,6 +15,7 @@ body {
   --gap: 12px;
   --inset: 10px;
   --press: 120ms ease-out;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --muted: color-mix(in srgb, var(--ink) 76%, var(--paper));
   --control: color-mix(in srgb, var(--ink) 6%, var(--paper));
   --hover: color-mix(in srgb, var(--accent) 12%, var(--paper));
@@ -62,22 +63,25 @@ body[data-theme=finch] {
 [data-theme=finch] button:not(.primary,.danger,#hint,#about,.drop) { background: #262626 }
 [data-theme=finch] .primary { background: #3a3a3a; color: var(--ink) }
 [data-theme=finch] #hint img { filter: grayscale(1) sepia(1) saturate(3) }
-[data-theme=finch] :is(h1,h2,h3,button,strong,.done .status,.failure,[role=alert]) {
+[data-theme=finch] :is(h1,h2,h3,button,strong,.done .track small,.failure,[role=alert]) {
   font-weight: 400;
 }
 [data-theme=finch] :is(h1,h2) { letter-spacing: .1em; text-transform: uppercase }
 [data-theme=finch] h1 { font-size: 24px }
 [data-theme=finch] :is(button,small,footer,.track,output) { font-size: 14px; letter-spacing: inherit }
 [data-theme=finch] article.done { background: transparent; box-shadow: none }
-[data-theme=finch] .status { font-size: 12px; letter-spacing: .1em; text-transform: uppercase }
+[data-theme=finch] .track small { font-size: 11px; letter-spacing: .06em; text-transform: uppercase }
 [data-theme=finch] progress { height: 4px; accent-color: var(--accent) }
 [data-theme=finch] article { border-bottom-style: dotted; border-color: #525252 }
-[data-theme=finch] article[data-status=active] .status { color: #f7ca03 }
-[data-theme=finch] article[data-status=complete] .status { color: var(--done) }
-[data-theme=finch] article[data-status=paused] .status { color: #9aa4ac }
+[data-theme=finch] article[data-status=active] .track small { color: #f7ca03 }
+[data-theme=finch] article[data-status=complete] .track small { color: var(--done) }
+[data-theme=finch] article[data-status=paused] .track small { color: #9aa4ac }
 [data-theme=finch] article[data-status=failed] .failure { color: var(--error) }
+[data-theme=finch] article[data-status=failed] .track small { color: var(--error) }
 [data-theme=finch] progress::-webkit-progress-value { background: #f7ca03 }
 [data-theme=finch] .done progress::-webkit-progress-value { background: var(--done) }
+[data-theme=finch] article[data-status=paused] progress::-webkit-progress-value { background: #9aa4ac }
+[data-theme=finch] article[data-status=failed] progress::-webkit-progress-value { background: var(--error) }
 body[data-theme=construct] {
   --paper: #020906;
   --ink: #8ee5a4;
@@ -174,13 +178,13 @@ small,footer,.track,output { font: 12px/1.5 var(--mono); font-variant-numeric: t
 .empty { padding-block: 24px; color: var(--muted) }
 article {
   display: grid;
-  grid-template-columns: 26px minmax(0,1fr) minmax(88px,22%) 78px 40px;
+  grid-template-columns: 26px minmax(0,1fr) 78px 40px;
   align-items: center;
   gap: 8px var(--gap);
   padding-block: 14px;
 }
 .payload { width: 26px; height: 26px }
-.name,.destination,.failure,.technical,dialog { overflow-wrap: anywhere }
+.name,.destination,.failure,.technical,dialog { min-width: 0; overflow-wrap: anywhere }
 .name strong {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -190,14 +194,22 @@ article {
 }
 .name small,.track small { display: block }
 .details,#count,.technical,.destination,#chosen,#limit-help { color: var(--muted) }
-.track { grid-column: 3 }
-progress { display: block; width: 100%; height: 6px }
+.track { display: flex; align-items: center; gap: 12px; margin-top: 6px }
+.track small { flex: 0 0 78px; min-width: 0; overflow-wrap: anywhere; line-height: 1.2 }
+progress { display: block; flex: 1; min-width: 32px; width: auto; height: 3px }
+progress::-webkit-progress-value { transition: width 180ms var(--ease-out) }
+progress::-moz-progress-bar { transition: width 180ms var(--ease-out) }
 .done { background: color-mix(in srgb,var(--done) 7%,transparent); box-shadow: inset 2px 0 var(--done) }
 .done progress { accent-color: var(--done) }
-.done .status { color: var(--done); font-weight: bold }
+article[data-status=complete] .track small { color: var(--done); font-weight: bold }
+article[data-status=active] .track small { color: var(--accent) }
+article[data-status=paused] .track small { color: var(--muted) }
+article[data-status=paused] progress { accent-color: var(--muted) }
+article[data-status=failed] .track small { color: var(--error) }
+article[data-status=failed] progress { accent-color: var(--error) }
 .seed,.more { font-size: 12px; padding: 6px 3px; grid-row: 1 }
-.seed { grid-column: 4 }
-.more { grid-column: 5 }
+.seed { grid-column: 3 }
+.more { grid-column: 4 }
 .failure { grid-column: 2 / -1; justify-content: space-between; font-size: 13px }
 .failure button { flex: none }
 .failure,.danger,[role=alert]:not(#message) { color: var(--error); font-weight: 600 }
@@ -278,10 +290,20 @@ dialog.settings { width: min(640px,94vw) }
   padding: 10px 16px;
   border-radius: var(--radius);
   overflow-wrap: anywhere;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
 }
+#message.visible { opacity: 1; transform: translateY(0) }
+#message.exiting { opacity: 0; transform: translateY(4px); transition-duration: 120ms }
 
 /* Input preferences and compact layouts */
 [hidden] { display: none !important }
+@media (prefers-reduced-motion: reduce) {
+  progress::-webkit-progress-value, progress::-moz-progress-bar { transition: none }
+  #message, #message.visible, #message.exiting { transform: none }
+  #message { transition: opacity 120ms var(--ease-out) }
+}
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
 ::selection { background: var(--accent); color: var(--on-accent) }
 @media (hover:hover) and (pointer:fine) {
@@ -302,9 +324,9 @@ dialog.settings { width: min(640px,94vw) }
   .drop small { display: block; margin: 3px 0 0 }
   article { grid-template-columns: 20px minmax(0,1fr) 68px 32px; gap: 7px }
   .payload { width: 20px }
-  .name { grid-column: 2 / 4 }
-  .done .name { grid-column: 2 }
-  .track { grid-column: 2 / 4; grid-row: 2 }
+  .name { grid-column: 2 }
+  .track { gap: 8px }
+  .track small { flex-basis: 80px }
   .more { grid-column: 4 }
   .seed { grid-column: 3 }
   .failure { grid-column: 1 / -1 }
@@ -316,6 +338,13 @@ dialog.settings { width: min(640px,94vw) }
   #content,dialog h2,.dialog-actions { padding-inline: 16px }
   .dialog-actions { padding-block: 9px }
   .folder-setting { align-items: start }
+}
+@media (max-width: 360px) {
+  header { gap: 2px }
+  h1 { font-size: 16px }
+  header button { padding-inline: 5px; font-size: 11px }
+  [data-theme=finch] h1 { font-size: 16px; letter-spacing: .06em }
+  [data-theme=finch] header button { font-size: 11px }
 }
 
 #search,#file-filter { width: 100%; background: transparent; color: inherit; font: inherit; padding: 8px; border: 1px solid var(--rule); border-radius: var(--radius) }

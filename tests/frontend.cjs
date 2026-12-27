@@ -40,13 +40,22 @@ async function main() {
     assert.equal(await page.locator("article").count(),5);
     assert.equal(await page.locator("body").getAttribute("data-theme"),"liquidglass");
     assert.equal(await page.locator("body").getAttribute("data-platform"),"mac");
+    const styles = fs.readFileSync(path.resolve("ui/style.css"),"utf8");
+    assert.match(styles,/progress::-webkit-progress-value\s*\{\s*transition:\s*width 180ms var\(--ease-out\)/);
+    assert.match(styles,/@media \(prefers-reduced-motion:\s*reduce\)[\s\S]*?progress::-webkit-progress-value[^}]*transition:\s*none/);
+    await page.emulateMedia({reducedMotion:"reduce"});
+    assert.equal(await page.locator("#message").evaluate(e=>getComputedStyle(e).transitionDuration),"0.12s");
+    assert.equal(await page.locator("#message").evaluate(e=>getComputedStyle(e).transform),"none");
+    await page.emulateMedia({reducedMotion:"no-preference"});
     assert.match(await page.locator("article").nth(0).locator(".details").textContent(),/8\.6\sMiB\/s/);
     assert.match(await page.locator("article").nth(1).locator(".details").textContent(),/2\.4\sMiB\/s/);
     assert.match(await page.locator("article").nth(2).locator(".details").textContent(),/3\.2\sMiB\/s/);
     assert.equal(await page.locator("article").nth(2).locator("strong").getAttribute("aria-label"),"Birdsong · Estuary field recordings");
     assert.equal(await page.locator("article").nth(2).locator("strong").evaluate(e => getComputedStyle(e).webkitLineClamp),"2");
+    assert.equal(await page.locator("article").nth(0).locator(".track small").textContent(),"↓ 68%");
+    assert.equal(await page.locator("article").nth(1).locator(".track small").textContent(),"↑ Seeding");
     const paused = page.locator("article").nth(3);
-    assert.equal(await paused.locator(".status").textContent(),"Paused");
+    assert.equal(await paused.locator(".track small").textContent(),"Ⅱ Paused");
     await page.keyboard.press("Escape");
     await page.locator("#about").click();
     assert.match(await page.locator("#content").textContent(),/1\.2\.3/);
@@ -100,7 +109,7 @@ async function main() {
     await page.emulateMedia({colorScheme:"dark"});
     await checkRates(true);
     await page.waitForFunction(()=>document.body.dataset.theme==="liquidglass");
-    assert.equal(await paused.locator(".status").evaluate(e=>e.scrollHeight<=e.clientHeight),true);
+    assert.equal(await paused.locator(".track small").evaluate(e=>e.scrollHeight<=e.clientHeight),true);
     await page.locator("#settings").click();
     assert.equal(await page.locator("#content").evaluate(e=>e.scrollWidth<=e.clientWidth),true);
     assert.equal(await page.locator("#close").evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight),true);
@@ -113,9 +122,9 @@ async function main() {
     assert.equal(await page.locator("article:visible").count(),1);
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Space");
-    await page.waitForFunction(()=>document.querySelector("article:not([hidden]) .status").textContent==="Paused");
+    await page.waitForFunction(()=>document.querySelector("article:not([hidden]) .track small").textContent==="Ⅱ Paused");
     await page.keyboard.press("Space");
-    await page.waitForFunction(()=>document.querySelector("article:not([hidden]) .status").textContent==="Downloading");
+    await page.waitForFunction(()=>document.querySelector("article:not([hidden]) .track small").textContent.startsWith("↓ "));
     await page.keyboard.press("Enter");
     assert.match(await page.locator("#panel-title").textContent(),/Birdsong/);
     await page.keyboard.press("Escape");
@@ -158,7 +167,7 @@ async function main() {
       if (theme === "finch") {
         const fonts = await page.evaluate(async () => {
           const loaded = await document.fonts.load("400 16px Electrolize");
-          const weights = [...document.querySelectorAll("h1, h2, .name strong, .done .status, header button")]
+          const weights = [...document.querySelectorAll("h1, h2, .name strong, .done .track small, header button")]
             .map(element => getComputedStyle(element).fontWeight);
           const done = getComputedStyle(document.querySelector("article.done"));
           return {loaded:loaded.length, weights, doneBackground:done.backgroundColor, doneShadow:done.boxShadow};
@@ -168,19 +177,31 @@ async function main() {
         assert.equal(fonts.doneBackground,"rgba(0, 0, 0, 0)");
         assert.equal(fonts.doneShadow,"none");
       }
-      for (const width of [900,390]) {
+      for (const width of [900,390,320]) {
         await page.setViewportSize({width,height:700});
         await page.evaluate(() => scrollTo(0,0));
         const layout = await page.evaluate(() => ({
           overflow:document.documentElement.scrollWidth > innerWidth,
-          tracks:[...document.querySelectorAll("progress")].map(e=>e.getBoundingClientRect().x),
+          tracks:[...document.querySelectorAll(".track")].map(e=>e.getBoundingClientRect().x),
+          labelsFit:[...document.querySelectorAll(".track small")].every(e=>e.scrollWidth<=e.clientWidth),
           images:[...document.images].every(e=>e.complete && e.naturalWidth>0)
         }));
-        assert.equal(layout.overflow,false); assert.equal(layout.images,true);
+        assert.equal(layout.overflow,false); assert.equal(layout.images,true); assert.equal(layout.labelsFit,true);
         assert.equal(layout.tracks[0],layout.tracks[1]);
-        await page.screenshot({path:"target/ui-check/"+theme+"-"+width+".png",fullPage:width===390});
+        if (width !== 320) await page.screenshot({path:"target/ui-check/"+theme+"-"+width+".png",fullPage:false});
       }
     }
+    await page.locator("html").evaluate(e=>e.dir="rtl");
+    const rtl = await page.evaluate(()=>({
+      overflow:document.documentElement.scrollWidth>innerWidth,
+      direction:getComputedStyle(document.querySelector("progress")).direction,
+      name:document.querySelector("article .name").getBoundingClientRect(),
+      track:document.querySelector("article .track").getBoundingClientRect()
+    }));
+    assert.equal(rtl.overflow,false);
+    assert.equal(rtl.direction,"rtl");
+    assert.equal(rtl.name.right,rtl.track.right);
+    await page.locator("html").evaluate(e=>e.dir="ltr");
     await page.setViewportSize({width:900,height:700});
     await page.locator("#settings").click();
     await page.locator("#theme").selectOption("liquidglass");
@@ -203,6 +224,30 @@ async function main() {
     await page.locator("form input").press("Enter");
     await page.waitForFunction(() => !document.querySelector("#message").hidden);
     assert.equal(await page.locator("#message").textContent(),"Already downloading this");
+    await page.waitForFunction(() => document.querySelector("#message").classList.contains("visible"));
+    await page.evaluate(()=>toast("Updated notice"));
+    assert.equal(await page.locator("#message").textContent(),"Updated notice");
+    assert.equal(await page.locator("#message").evaluate(e=>e.classList.contains("visible")),true);
+    await page.clock.fastForward(7000);
+    assert.equal(await page.locator("#message").evaluate(e=>e.classList.contains("exiting")),false);
+    await page.clock.fastForward(1000);
+    assert.equal(await page.locator("#message").evaluate(e=>e.classList.contains("exiting")),true);
+    await page.evaluate(()=>toast("Replacement notice"));
+    assert.equal(await page.locator("#message").evaluate(e=>!e.hidden && e.classList.contains("visible") && !e.classList.contains("exiting")),true);
+    await page.clock.fastForward(160);
+    assert.equal(await page.locator("#message").evaluate(e=>!e.hidden && e.classList.contains("visible")),true);
+    await page.clock.fastForward(7000);
+    assert.equal(await page.locator("#message").evaluate(e=>e.classList.contains("exiting")),false);
+    await page.clock.fastForward(1000);
+    assert.equal(await page.locator("#message").evaluate(e=>e.classList.contains("exiting")),true);
+    await page.locator("#message").evaluate(e=>e.dispatchEvent(new TransitionEvent("transitionend",{propertyName:"opacity",bubbles:true})));
+    assert.equal(await page.locator("#message").evaluate(e=>e.hidden),true);
+    await page.evaluate(()=>toast("Fallback notice"));
+    await page.waitForFunction(() => document.querySelector("#message").classList.contains("visible"));
+    await page.clock.fastForward(8000);
+    assert.equal(await page.locator("#message").evaluate(e=>e.classList.contains("exiting")),true);
+    await page.clock.fastForward(160);
+    assert.equal(await page.locator("#message").evaluate(e=>e.hidden),true);
     assert.equal(await page.locator("#panel").evaluate(e => e.open),false);
     const magnet = "magnet:?xt=urn:btih:0123456789012345678901234567890123456789";
     const external = magnet+"&dn=Northern+Skies"+"&tr=udp%3A%2F%2Ftracker.example.org%3A8000%2Fannounce".repeat(40);
@@ -261,6 +306,7 @@ async function main() {
       window.demoItems[0].error = {summary:"Identity changed",details:"/example/demo",recheck:true};
       await refresh();
     });
+    assert.equal(await page.locator("article").first().locator(".track small").textContent(),"Needs attention");
     await page.getByRole("button",{name:/Review.*Northern/}).click();
     assert.match(await page.locator("#content").textContent(),/may overwrite/);
     assert.equal(await page.getByRole("button",{name:"Recheck and resume"}).count(),1);
