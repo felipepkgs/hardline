@@ -5,7 +5,7 @@ const panel = $("#panel");
 const content = $("#content");
 const rows = new Map();
 const icon = {Unknown:"document", Folder:"folder", Archive:"package", Video:"video_file", "Disc image":"dvd_logo", Game:"puzzle"};
-let current, refreshing = false, messageTimer, hintTimer, hintIndex = 0;
+let current, refreshing = false, messageTimer, messageExitTimer, hintTimer, hintIndex = 0;
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
 const hints = () => [
   "Paste a magnet link with " + (current?.mac ? "⌘V." : "Ctrl+V."),
@@ -17,10 +17,33 @@ const hints = () => [
 function toast(message) {
   const banner = $("#message");
   banner.textContent = message;
-  banner.hidden = false;
   clearTimeout(messageTimer);
-  messageTimer = setTimeout(() => banner.hidden = true, 8000);
+  clearTimeout(messageExitTimer);
+  if (banner.hidden) {
+    banner.classList.remove("visible","exiting");
+    banner.hidden = false;
+    requestAnimationFrame(() => {
+      if (!banner.hidden && !banner.classList.contains("exiting")) banner.classList.add("visible");
+    });
+  } else if (banner.classList.contains("exiting")) {
+    banner.classList.remove("exiting");
+    banner.classList.add("visible");
+  }
+  messageTimer = setTimeout(() => {
+    banner.classList.remove("visible");
+    banner.classList.add("exiting");
+    messageExitTimer = setTimeout(() => finishToast(banner),160);
+  },8000);
 }
+function finishToast(banner) {
+  if (!banner.classList.contains("exiting")) return;
+  clearTimeout(messageExitTimer);
+  banner.hidden = true;
+  banner.classList.remove("visible","exiting");
+}
+$("#message").addEventListener("transitionend", event => {
+  if (event.propertyName === "opacity") finishToast(event.currentTarget);
+});
 function errorMessage(err) {
   const message = err.summary || String(err);
   if (!panel.open) return toast(message);

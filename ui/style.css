@@ -15,6 +15,7 @@ body {
   --gap: 12px;
   --inset: 10px;
   --press: 120ms ease-out;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --muted: color-mix(in srgb, var(--ink) 76%, var(--paper));
   --control: color-mix(in srgb, var(--ink) 6%, var(--paper));
   --hover: color-mix(in srgb, var(--accent) 12%, var(--paper));
@@ -196,6 +197,8 @@ article {
 .track { display: flex; align-items: center; gap: 12px; margin-top: 6px }
 .track small { flex: 0 0 78px; min-width: 0; overflow-wrap: anywhere; line-height: 1.2 }
 progress { display: block; flex: 1; min-width: 32px; width: auto; height: 3px }
+progress::-webkit-progress-value { transition: width 180ms var(--ease-out) }
+progress::-moz-progress-bar { transition: width 180ms var(--ease-out) }
 .done { background: color-mix(in srgb,var(--done) 7%,transparent); box-shadow: inset 2px 0 var(--done) }
 .done progress { accent-color: var(--done) }
 article[data-status=complete] .track small { color: var(--done); font-weight: bold }
@@ -287,10 +290,20 @@ dialog.settings { width: min(640px,94vw) }
   padding: 10px 16px;
   border-radius: var(--radius);
   overflow-wrap: anywhere;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
 }
+#message.visible { opacity: 1; transform: translateY(0) }
+#message.exiting { opacity: 0; transform: translateY(4px); transition-duration: 120ms }
 
 /* Input preferences and compact layouts */
 [hidden] { display: none !important }
+@media (prefers-reduced-motion: reduce) {
+  progress::-webkit-progress-value, progress::-moz-progress-bar { transition: none }
+  #message, #message.visible, #message.exiting { transform: none }
+  #message { transition: opacity 120ms var(--ease-out) }
+}
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
 ::selection { background: var(--accent); color: var(--on-accent) }
 @media (hover:hover) and (pointer:fine) {
